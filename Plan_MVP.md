@@ -172,27 +172,48 @@ CLI 验证有价值之后再说。别一上来做界面。
 
 ## 6. 技术选型
 
-- **语言**：Python 3.11+
-- **Agent 框架**：直接用 `anthropic` 官方 SDK 调 Messages API（不是 Claude Agent SDK 那套自主循环）
-  —— 每个步骤各自一次 `messages.create()`，用 tool-use 技巧强制结构化输出，Python 代码控制每步能
-  看到什么输入。理由见 [doc/g1-diagnostician-build-log.md](doc/g1-diagnostician-build-log.md) 第一节。
-  模型 `claude-sonnet-5`（G1 定位候选这类创意步骤可试 `claude-opus-5`）
-- **数据**：GitHub REST API（traffic 需 repo push 权限的 token）、web search
-- **状态**：文件系统即数据库 —— 每次 run 一个目录，所有中间产物落盘为 md/json。**可读、可手改、可 diff，天然适配 HITL**
-- **不引入**：向量库、消息队列、任何 orchestration 平台。MVP 阶段全是过度设计
+**v2（当前）：跑在 Claude Code 里，不是独立 Python 程序**
+
+- **Agent 框架**：`.claude/skills/repo-diagnostician/SKILL.md` + 未来的 G2/G3 skill，由用户自己
+  的 Claude Code 会话执行 —— 用 Pro/Max 订阅或 API key 都行，对项目代码透明，不需要单独配
+  `ANTHROPIC_API_KEY`。仿照另一个项目 `ai-job-search` 的架构（`.claude/commands` + `.claude/skills`
+  + `.claude/agents`，斜杠命令驱动 Claude Code 自己去读文件、跑脚本、联网、写结果）。
+- **纪律怎么保**：v1 用 Python 代码 + `tool_choice` 强制结构化输出来保证"每步只看规定的输入"；
+  v2 换成**写在 SKILL.md 里的明确规则**（"这一步只准引用 XX，不准 YY"），靠 Claude Code 自己遵守，
+  没有代码层面的硬校验。这是接受的取舍：可靠性打了折扣，换来零额外计费 + 不用维护一份单独收费
+  的 API 集成。取舍细节见 [doc/g1-diagnostician-build-log.md](doc/g1-diagnostician-build-log.md)。
+- **确定性部分留在 Python**：`tools/fetch_repo_facts.py` —— GitHub API 事实抓取，不过 LLM，Claude
+  Code 用 `Bash` 工具调用它，跟 ai-job-search 里那些 CLI 抓取工具的角色一样。
+- **数据**：GitHub REST API（`GITHUB_TOKEN` 可选，没有限流到 60/小时）、WebSearch（G1 步骤③定位
+  候选阶段允许联网查同类项目）
+- **状态**：文件系统即数据库 —— 每次 run 一个目录，所有中间产物落盘为 md/json。**可读、可手改、可
+  diff，天然适配 HITL**
+- **不引入**：向量库、消息队列、任何 orchestration 平台，也不再需要 `anthropic` SDK 依赖
+
+<details>
+<summary>v1（已废弃）：直接调 Messages API 的 Python 版本</summary>
+
+最初搭的是纯 Python 版：`anthropic` 官方 SDK 调 `messages.create()`，每个步骤强制 `tool_choice`
+拿结构化 JSON，`ANTHROPIC_API_KEY` 按 token 计费。跑通过、验证过（见 build log），但用户已有
+Claude 订阅，为了省几分钱的 token 费单独跑一套 API 集成不划算，于是切到了上面的 v2。v1 的具体
+实现和验证记录仍保留在 build log 里，作为"如果以后要做成可分发给别人用的独立工具"时的参考——
+v2 的强依赖是用户自己开着 Claude Code，如果目标是"不需要 Claude Code、纯命令行工具"，v1 的路子
+还是对的。
+
+</details>
 
 ```
-runs/<repo>/<timestamp>/
-  ├── analysis.json       G1 步骤①
-  ├── score.json          G1 步骤②
-  ├── gate_1.md           🚦 人在这里改
-  ├── positioning.md      G1 步骤③
-  ├── gate_2.md           🚦 人在这里选
-  ├── improvements/       G2
-  ├── channels.json       G2
-  ├── gate_3.md           🚦 人在这里勾
-  ├── drafts/             G3
-  └── gate_4.md           🚦 人在这里发
+runs/<owner>-<repo>/<timestamp>/
+  ├── facts.json           Step 0，tools/fetch_repo_facts.py 抓的原始事实
+  ├── analysis.json        G1 步骤①
+  ├── score.json           G1 步骤②
+  ├── gate_1.md            🚦 存档，人在对话里确认/改 json
+  ├── positioning.json     G1 步骤③
+  ├── gate_2.md            🚦 存档，人在对话里选定位
+  ├── improvements/        G2（还没搭）
+  ├── channels.json        G2
+  ├── drafts/              G3
+  └── ...                  Gate 3/4 还没设计，等 G2/G3 落地再定
 ```
 
 ---

@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(repo-diagnostician)",
+      "Bash(python tools/fetch_repo_facts.py:*)",
+      "Bash(mkdir:*)",
+      "Bash(date:*)"
+    ]
+  }
+}

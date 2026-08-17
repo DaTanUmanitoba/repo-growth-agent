@@ -1,17 +1,32 @@
-"""Deterministic GitHub fact-gathering. No LLM calls in this module on purpose:
-step①'s prompt should only ever see facts that came from here, never from the
-model re-imagining what a repo "probably" contains.
+#!/usr/bin/env python3
+"""Deterministic GitHub fact-gathering — no LLM involved.
+
+This is the "CLI tool" half of the repo-diagnostician skill (see
+.claude/skills/repo-diagnostician/SKILL.md), the same role the bun CLIs play
+for ai-job-search's /scrape: a plain script that fetches raw data, so the
+model reasoning steps only ever see facts that actually came from the API.
+
+Usage:
+    python tools/fetch_repo_facts.py owner/repo
+    python tools/fetch_repo_facts.py https://github.com/owner/repo
+    python tools/fetch_repo_facts.py owner/repo --out facts.json
+
+GITHUB_TOKEN env var is optional but raises the rate limit from 60/hr to
+5000/hr.
 """
 
 from __future__ import annotations
 
+import argparse
 import base64
+import json
+import os
 import re
+import sys
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 
 import httpx
-
-from .schemas import RepoFacts
 
 API_ROOT = "https://api.github.com"
 README_MAX_CHARS = 6000
@@ -23,7 +38,7 @@ _URL_RE = re.compile(
 _SHORT_RE = re.compile(r"^(?P<owner>[^/\s]+)/(?P<repo>[^/\s]+)$")
 
 
-class GitHubClientError(RuntimeError):
+class FetchError(RuntimeError):
     pass
 
 
@@ -31,10 +46,37 @@ def parse_repo_ref(ref: str) -> tuple[str, str]:
     ref = ref.strip()
     m = _URL_RE.match(ref) or _SHORT_RE.match(ref)
     if not m:
-        raise GitHubClientError(
-            f"无法解析仓库地址: {ref!r}，期望 https://github.com/owner/repo 或 owner/repo"
-        )
+        raise FetchError(f"无法解析仓库地址: {ref!r}，期望 https://github.com/owner/repo 或 owner/repo")
     return m.group("owner"), m.group("repo")
+
+
+@dataclass
+class RepoFacts:
+    owner: str
+    repo: str
+    full_name: str
+    description: str | None
+    homepage: str | None
+    topics: list[str]
+    primary_language: str | None
+    languages: dict[str, int]
+    license_spdx: str | None
+    stars: int
+    forks: int
+    open_issues: int
+    created_at: str
+    pushed_at: str
+    default_branch: str
+    readme_text: str | None
+    readme_truncated: bool
+    root_entries: list[str] = field(default_factory=list)
+    has_license_file: bool = False
+    has_contributing: bool = False
+    has_changelog: bool = False
+    has_tests_dir: bool = False
+    has_ci_workflows: bool = False
+    commits_last_90d: int = 0
+    commits_last_90d_is_floor: bool = False
 
 
 class GitHubClient:
@@ -44,19 +86,16 @@ class GitHubClient:
             headers["Authorization"] = f"Bearer {token}"
         self._client = httpx.Client(base_url=API_ROOT, headers=headers, timeout=20.0)
 
-    def close(self) -> None:
-        self._client.close()
-
     def __enter__(self) -> "GitHubClient":
         return self
 
     def __exit__(self, *exc) -> None:
-        self.close()
+        self._client.close()
 
     def _get(self, path: str, **kwargs) -> httpx.Response:
         resp = self._client.get(path, **kwargs)
         if resp.status_code == 403 and "rate limit" in resp.text.lower():
-            raise GitHubClientError(
+            raise FetchError(
                 "GitHub API 限流了。设置 GITHUB_TOKEN 环境变量可以把额度从 60/小时 提到 5000/小时。"
             )
         return resp
@@ -64,7 +103,7 @@ class GitHubClient:
     def fetch_facts(self, owner: str, repo: str) -> RepoFacts:
         repo_resp = self._get(f"/repos/{owner}/{repo}")
         if repo_resp.status_code == 404:
-            raise GitHubClientError(f"仓库不存在或不可见: {owner}/{repo}")
+            raise FetchError(f"仓库不存在或不可见: {owner}/{repo}")
         repo_resp.raise_for_status()
         r = repo_resp.json()
 
@@ -95,8 +134,7 @@ class GitHubClient:
             readme_text=readme_text,
             readme_truncated=truncated,
             root_entries=root_entries,
-            has_license_file=any(e.startswith("license") for e in root_lower)
-            or r.get("license") is not None,
+            has_license_file=any(e.startswith("license") for e in root_lower) or r.get("license") is not None,
             has_contributing=any(e.startswith("contributing") for e in root_lower),
             has_changelog=any(e.startswith("changelog") for e in root_lower),
             has_tests_dir=any(e in ("tests", "test", "spec", "__tests__") for e in root_lower),
@@ -155,3 +193,34 @@ class GitHubClient:
             return False
         data = resp.json()
         return isinstance(data, list) and len(data) > 0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="拉取 GitHub 仓库的确定性事实，输出 JSON")
+    parser.add_argument("repo", help="github.com/owner/repo 或 owner/repo")
+    parser.add_argument("--out", help="写入这个文件而不是打印到 stdout")
+    args = parser.parse_args()
+
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+    try:
+        owner, repo = parse_repo_ref(args.repo)
+        with GitHubClient(token=os.environ.get("GITHUB_TOKEN")) as gh:
+            facts = gh.fetch_facts(owner, repo)
+    except FetchError as e:
+        print(f"错误: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    output = json.dumps(asdict(facts), indent=2, ensure_ascii=False)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(output)
+        print(f"写入 {args.out}", file=sys.stderr)
+    else:
+        print(output)
+
+
+if __name__ == "__main__":
+    main()

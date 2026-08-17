@@ -127,3 +127,76 @@ uv run rga position "<上一步打印的 run 目录>"
 
 跑完之后，回 Plan_MVP.md 第 8 节：拿 3–5 个已知项目（一个高 star、一个中等、一个冷启动）验证分数
 分布是否合理——这个必须真跑几次真实 LLM 调用才能判断，现在没法在文档里预先给答案。
+
+> **以下命令已经过时，见第九节**。上面这套 `rga analyze` / `rga position` / `prompts.py` 是
+> v1（直接调 Messages API 的 Python 版）的产物，代码已经删掉了，改成了 Claude Code 技能。
+> 保留这一节是因为里面的验证方法论（拿已知项目校准 rubric、看打分是否漂移）在 v2 下同样成立，
+> 只是执行方式变了——不用敲命令了，直接在 Claude Code 里说"分析 xxx"。
+
+---
+
+## 九、架构大改：从 Python + API key 换成 Claude Code 技能（2026-08-17 同一天）
+
+第一版做完、也实测验证过之后，用户提到自己另一个项目 `ai-job-search` 用的是 Claude Pro/Max
+订阅账户跑 agent，问能不能把 G1 也接上订阅额度、别单独花 token 钱。
+
+### 查证：订阅额度接不进 `anthropic` 这个包
+
+先确认了一个事实性问题：Claude.ai 的 Pro/Max 订阅额度，能不能喂给标准的 `anthropic` Python
+SDK（也就是 v1 用的这个，`client.messages.create()`）？
+
+答案是**不能**。订阅额度只能通过两个入口消费：claude.ai 网页/App，或者 **Claude Agent SDK**
+（`claude_agent_sdk` 包）配合 `claude setup-token` 生成的 headless OAuth token。标准的
+`anthropic` 包不认这个 token，只认 `ANTHROPIC_API_KEY`（按 token 计费）或 Console 的 API-key
+风格 OAuth（同样走计费）。而 Claude Agent SDK 提供的是 Claude Code 那一整套自主循环（内置
+bash/文件工具），不是"messages.create() 换个认证方式"那么简单——真要接，v1 里"强制 tool_choice
+拿干净 JSON"这套结构化输出保证就没了，得让模型在文本里吐 JSON 再解析，可靠性打折。
+
+### 真正的答案：直接看用户另一个项目怎么做的
+
+查看 `../ai-job-search` 才发现问题问错了方向。那个项目**根本没有调 API 的 Python/JS 代码**——
+它是纯 Claude Code 项目：`CLAUDE.md` + `.claude/commands/`（斜杠命令）+ `.claude/skills/` +
+`.claude/agents/`（子 agent 定义）。"agent" 就是 Claude Code 本身在跑，用户登录的是订阅还是
+API key 对项目代码完全透明。
+
+拿它的 `/rank` 命令（`.claude/commands/rank.md`）对照，发现它跟 G1 的设计目标几乎一样，只是
+换了一套实现机制：
+
+| G1 v1（Python+API） | ai-job-search 的做法 |
+|---|---|
+| `messages.create()` + `tool_choice` 强制结构化输出 | Markdown 命令文件，指挥 Claude Code 自己去做 |
+| "打分只准看 analysis.json" 靠 Python 变量隔离输入 | 靠**写在命令/技能文件里的规则**强调"只准引用 XX" |
+| 可并行的步骤靠 Python 多线程/多次 API 调用 | 直接用 **Agent 工具**并行派发 `general-purpose` 子 agent |
+| Gate 文件等人编辑后靠代码读回继续 | HITL 就是**对话里自然的一句话**，等人回复再继续 |
+| 需要 `ANTHROPIC_API_KEY`，按 token 计费 | 零额外配置，用户已经登录 Claude Code 的账户直接生效 |
+
+`allowed-tools`（skill frontmatter 里限定这个技能能用哪些工具）也是个意外收获——它是"纪律"
+在这套架构下的另一种落地方式：不是靠 Python 精确控制每次 API 调用能看到什么，而是靠技能文件
+声明"这一步只准用这几个工具"，配合文档里写清楚"这一步只准引用上一步产出的哪个文件"。
+
+### 决定
+
+给了用户两个选项（保留 v1，还是重做成 v2），用户选了**重做成 Claude Code 技能**。做了这些改动：
+
+1. 删掉 `src/repo_growth_agent/` 里所有调 `anthropic` SDK 的代码（`diagnostician.py`、
+   `prompts.py`、`cli.py`、`config.py`、`runstore.py`）——这套东西存在的唯一理由就是"Python
+   代码精确控制每次 LLM 调用能看到什么输入"，换了架构这个理由不成立了
+2. `github_client.py` 的事实抓取逻辑保留，搬到 `tools/fetch_repo_facts.py`，从 pydantic 模型
+   改成普通 dataclass（不再需要拿它生成 LLM tool schema，pydantic 那层抽象没意义了），当一个
+   独立脚本用，跟 ai-job-search 里那些 bun CLI 扮演一样的角色——纯拉数据，不过 LLM
+3. 新建 `.claude/skills/repo-diagnostician/SKILL.md`，把 step①②③ 的纪律从"Python system
+   prompt 字符串"改写成"技能文档里的执行步骤"，rubric 表格原样保留
+4. `pyproject.toml` 去掉 `anthropic`、`python-dotenv`、打包相关配置——现在只是一个普通脚本
+   目录，不是要 pip install 的包了
+
+### 这次取舍的代价，写清楚不要忘
+
+v1 的"强制 tool_choice + pydantic 校验"是**代码层面的硬保证**：拿到的 JSON 一定符合 schema，
+打分维度一定引用了存在的字段。v2 换成"技能文档里写的规则"，是**软约束**——依赖 Claude Code
+（也就是我自己）认真读并遵守这些规则，没有校验器会在违反时报错。这是主动接受的降级，换来的是
+零额外计费、不用维护一份独立的 API 集成。如果以后发现"分析步骤经常无视 facts.json 凭空判断"
+这类问题，说明软约束不够用了，到时候再考虑要不要加校验层（比如让 Claude 写完 json 后跑一个
+Python 脚本校验字段），而不是现在就先加上。
+
+v1 的代码和这份文档前面几节没删——如果以后想把这个项目做成"不依赖 Claude Code、可以 pip
+install 分发给别人用的独立工具"，那条路子还是对的，到时候回来翻这份记录就行。
