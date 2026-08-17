@@ -173,7 +173,10 @@ CLI 验证有价值之后再说。别一上来做界面。
 ## 6. 技术选型
 
 - **语言**：Python 3.11+
-- **Agent 框架**：Claude Agent SDK，模型 `claude-sonnet-5`（G1 定位候选这类创意步骤可试 `claude-opus-5`）
+- **Agent 框架**：直接用 `anthropic` 官方 SDK 调 Messages API（不是 Claude Agent SDK 那套自主循环）
+  —— 每个步骤各自一次 `messages.create()`，用 tool-use 技巧强制结构化输出，Python 代码控制每步能
+  看到什么输入。理由见 [doc/g1-diagnostician-build-log.md](doc/g1-diagnostician-build-log.md) 第一节。
+  模型 `claude-sonnet-5`（G1 定位候选这类创意步骤可试 `claude-opus-5`）
 - **数据**：GitHub REST API（traffic 需 repo push 权限的 token）、web search
 - **状态**：文件系统即数据库 —— 每次 run 一个目录，所有中间产物落盘为 md/json。**可读、可手改、可 diff，天然适配 HITL**
 - **不引入**：向量库、消息队列、任何 orchestration 平台。MVP 阶段全是过度设计
