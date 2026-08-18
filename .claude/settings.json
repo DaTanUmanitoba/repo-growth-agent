@@ -3,6 +3,7 @@
     "allow": [
       "Skill(repo-diagnostician)",
       "Skill(channel-scout)",
+      "Skill(growth-copywriter)",
       "Bash(python tools/fetch_repo_facts.py:*)",
       "Bash(mkdir:*)",
       "Bash(date:*)"

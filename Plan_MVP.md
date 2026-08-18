@@ -57,8 +57,8 @@
 | ID | 名称 | 内部步骤 | 工具 | 输出 |
 |---|---|---|---|---|
 | **G1** | 诊断官 Diagnostician | ① 拉取仓库事实（README/代码结构/依赖/demo/活跃度）→ ② 按固定 rubric 打分（含逐项 checklist），**只准引用①的字段，不重新读repo** → ②.5 针对 fail/partial 项生成改造清单（P0 ≤5 条 + backlog）→ ③ 生成 3 个定位候选 | GitHub API, file read, web search（仅③用） | `analysis.json` + `score.json` + `improvements.json` + `positioning.json` |
-| **G2** | 策略官 Strategist（已搭，见 [.claude/skills/channel-scout](.claude/skills/channel-scout/SKILL.md)） | 搜真实渠道（subreddit/论坛/awesome-list/newsletter）并**逐条 WebFetch 验证**，验证失败的记入 `rejected` 而不是丢弃 | WebSearch + WebFetch | `channels.json` |
-| **G3** | 文案官 Copywriter（还没搭） | 按每个已选渠道的调性各写一稿 | 无 | `drafts/` |
+| **G2** | 策略官 Strategist（已搭，见 [.claude/skills/channel-scout](.claude/skills/channel-scout/SKILL.md)） | 搜真实渠道（subreddit/论坛/awesome-list/newsletter）并**逐条尝试 WebFetch 验证**——打得开的进 `channels`，打不开但有扎实搜索证据的进 `unverifiable`（诚实标注，不装作验证过也不当幻觉丢），两者都没有的才进 `rejected` | WebSearch + WebFetch | `channels.json` |
+| **G3** | 文案官 Copywriter（已搭，见 [.claude/skills/growth-copywriter](.claude/skills/growth-copywriter/SKILL.md)） | 按每个已选渠道的 `platform_type` 各写一稿（awesome-list 条目/Reddit 帖子/论坛回帖/知乎回答格式各不同），只产出草稿到 `drafts/`，`allowed-tools` 里物理上没有能发布的工具 | file write（仅 awesome-list 类型用 WebFetch 看现有格式） | `drafts/*.md` + `gate_4.md` |
 | — | Orchestrator（非 LLM） | 编排、状态持久化、HITL 门控、失败重试——在 v2 架构下这个角色由用户自己 + Claude Code 的对话流程承担，没有单独的代码 | 全部 | 各 run 目录下的文件本身就是状态 |
 | — | Tracker 脚本（P2，非 LLM） | 定期拉 star/traffic/referrer，套模板出周报 | GitHub API, cron | `metrics.db` + 周报 |
 
@@ -161,13 +161,19 @@ G1 诊断官 · 步骤①②（分析+打分）
 - **验收**：拿 CiteScan 实跑了两轮——第一轮打了 51 分，照着改造清单把仓库改完之后重跑，
   涨到 74 分，改造清单里 5 条 P0 建议全部命中对应的 checklist 项。验收通过。
 
-### P1 — 渠道与文案（进行中）
+### P1 — 渠道与文案 ✅ 全部搭完
 - **G2 策略官（渠道搜寻）已搭**，见 [.claude/skills/channel-scout](.claude/skills/channel-scout/SKILL.md)——
   提升计划那半原计划的范围挪进了 G1（见上面"G2 范围调整"），G2 现在只做渠道搜寻，
-  **每条渠道必须逐条 WebFetch 校验**，验证失败记入 `rejected` 而不是丢弃，防幻觉
+  **每条渠道必须逐条尝试 WebFetch 校验**——真打不开还有实证的进 `unverifiable`（诚实标注，
+  不当幻觉丢），两者都没有的才 `rejected`，防幻觉
 - Gate 3：渠道范围裁剪，默认全不选，人主动挑
-- **还没做**：G3 文案官（每渠道一稿 + 该渠道规则提示，如 HN 不能标题党、Reddit 各版自我
-  推广规则）、Gate 4（发布确认）
+- **G3 文案官已搭**，见 [.claude/skills/growth-copywriter](.claude/skills/growth-copywriter/SKILL.md)——
+  按每个已选渠道的 `platform_type` 分别写草稿（awesome-list 条目、Reddit 帖子、论坛回帖、
+  Q&A 平台回答各一套模板），`allowed-tools` 里没有任何能发布的工具，物理上做不到自动发布
+- Gate 4：发布确认，红线是"确认这些是草稿，你自己去发"，不是"内容对不对"——不问"要不要我
+  帮你发"，答案永远是不会
+- **验收**：拿 CiteScan 实跑——G2 搜到 9 条渠道（4 条 verified 的 awesome-list + 5 条
+  unverifiable 的社区，`rejected` 为空），用户全部选定；G3 待验收（下一步）
 
 ### P2 — 追踪闭环（脚本，非 Agent）
 - Tracker 脚本：定时拉 `/traffic/views`、`/traffic/clones`、`/traffic/popular/referrers`
