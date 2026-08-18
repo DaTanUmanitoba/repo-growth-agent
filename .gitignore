@@ -7,3 +7,10 @@ reports/
 metrics.db
 .pytest_cache/
 *.egg-info/
+
+# Internal docs — not README.md, not the .claude/ skill/command files (those are functional)
+CHANGELOG.md
+CONTRIBUTING.md
+Plan_MVP.md
+Plan_MVP_v1_backup.md
+doc/*.md

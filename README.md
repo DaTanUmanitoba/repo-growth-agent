@@ -1,5 +1,6 @@
 # repo-growth-agent
 
+[![Tests](https://github.com/DaTanUmanitoba/repo-growth-agent/actions/workflows/test.yml/badge.svg)](https://github.com/DaTanUmanitoba/repo-growth-agent/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Input a GitHub repo, get an actionable growth plan: diagnostic score, positioning, revise
