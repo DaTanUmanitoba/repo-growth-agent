@@ -1,76 +1,104 @@
-# G2 渠道搜寻 — 搭建笔记
+# G2 Channel Scout — Build Notes
 
-延续 [g1-diagnostician-build-log.md](g1-diagnostician-build-log.md) 定下的架构：Claude Code
-技能 + 命令文件，没有单独的 Python agent 代码，纪律写在 SKILL.md 里靠人（也就是我）自己遵守。
-这份笔记只记 G2 特有的、跟 G1 不一样的几个决策，不重复 v1/v2 架构取舍那些已经讲过的内容。
+Continues the architecture set by
+[g1-diagnostician-build-log.md](g1-diagnostician-build-log.md): a Claude Code skill + command
+file, no separate Python agent code, discipline written into SKILL.md and self-enforced by a
+human (me). These notes only cover what's specific to G2 — the decisions that differ from G1 —
+not the v1/v2 architecture trade-offs already covered there.
 
-## 一、G2 范围比 Plan_MVP.md 原计划窄——提升计划挪去了 G1
+## One: G2's scope is narrower than Plan_MVP.md's original plan — the revise plan moved to G1
 
-原计划 G2 = 提升计划 + 渠道搜寻。实际搭 G1 的时候，改造清单（`improvements.json`）已经在
-Step 2.5 里做掉了——道理很简单：改造清单是"针对打分里的 fail/partial 项给建议"，数据源
-就是刚打完的 `score.json`，跟渠道搜寻完全不共享输入，没理由拆成两个 agent 之间传数据。
-所以 G2 现在只剩渠道搜寻这一件事，`.claude/skills/channel-scout/SKILL.md` 的 frontmatter
-里也直接写清楚了这个范围调整，不是隐藏的行为。
+The original plan had G2 = revise plan + channel scouting. By the time G1 was actually being
+built, the revise plan (`improvements.json`) had already been done in Step 2.5 — the reasoning
+is simple: a revise plan is fundamentally "suggest actions for the fail/partial items in the
+score," which shares its data source with scoring itself and has no overlap at all with
+channel scouting. No reason to split that across two agents that would then need to pass data
+between them. So G2 now does exactly one thing: channel scouting. This scope adjustment is
+stated directly in `.claude/skills/channel-scout/SKILL.md`'s frontmatter, not a hidden change
+in behavior.
 
-## 二、Gate 3 跟 Gate 1/2 的默认状态是反的
+## Two: Gate 3's default state is the opposite of Gate 1/2's
 
-G1 的两道门（事实核对、定位确认）设计成"默认接受，有问题再说"——渲染出结果，等人确认没
-说错就继续。Gate 3 故意反过来："默认全不选，人主动挑"。
+G1's two gates (fact check, positioning confirmation) are designed as "accept by default,
+speak up if something's wrong" — render the result, and continue once the human confirms
+nothing's off. Gate 3 deliberately does the opposite: "nothing selected by default, human
+picks actively."
 
-理由：Gate 1/2 回答的是"这个判断对不对"，是个事实性问题，本来就该默认信任分析结果、只在
-错的地方纠正。Gate 3 回答的是"你想不想去这个地方发"——这不是事实判断，是用户自己的时间
-投入和个人形象决策，agent 没资格替用户"默认同意"。这个区分写进了 SKILL.md 里，不只是
-随口一提，是要求 Gate 3 展示时明确用"等你告诉我选哪几个"而不是"确认没问题就继续"的措辞。
+Reasoning: Gate 1/2 answer "is this judgment correct" — a factual question, where trusting the
+analysis by default and only correcting errors makes sense. Gate 3 answers "do you want to
+post here" — that's not a factual judgment, it's the user's own time investment and
+personal-brand decision, and the agent has no standing to "accept on the user's behalf" by
+default. This distinction is written into SKILL.md, not just mentioned in passing — Gate 3's
+presentation is required to use wording like "tell me which ones you want" rather than
+"continuing unless you say otherwise."
 
-## 三、`rejected` 列表是强制的，不是可选的
+## Three: the `rejected` list is mandatory, not optional
 
-渠道搜寻这一步最大的风险就是 Plan_MVP.md 风险表里写的"幻觉渠道"——搜索结果看着像真的，
-但链接是死的、或者内容根本不对题。防法是每条候选必须 WebFetch 实际打开，但光"验证"还不
-够——如果验证失败的候选被直接丢弃、不留痕迹，就没法证明验证真的做了，还是编的。所以
-`channels.json` 强制要求 `rejected` 数组存在（可以是空的），把验证失败的候选和原因也记下
-来。SKILL.md 里专门写了一句提醒：如果 Step 1 搜到的候选一条都没被拒，先怀疑自己是不是验证
-不够严格，而不是当成这次搜索质量特别高——这是在提醒自己不要把"没认真验证"和"运气好全对"
-搞混。
+The biggest risk in channel scouting is exactly what Plan_MVP.md's risk table calls
+"hallucinated channels" — a search result that looks real but the link is dead, or the content
+is completely off-topic. The defense is requiring every candidate to actually be opened via
+WebFetch — but "verification" alone isn't enough: if candidates that fail verification are
+just quietly dropped with no trace, there's no way to prove the verification actually happened
+versus being made up. So `channels.json` requires the `rejected` array to exist (it can be
+empty), recording failed candidates and why. SKILL.md includes a specific reminder: if not a
+single candidate from Step 1 got rejected, first suspect whether verification wasn't strict
+enough, rather than assuming the search was just unusually good — a reminder not to confuse
+"wasn't checked carefully" with "got lucky and everything checked out."
 
-## 四、run 目录查找：接受 repo 名字或直接给路径
+## Four: finding the run directory — accepts either a repo name or a direct path
 
-G1 每次跑都会新建一个带时间戳的 run 目录（比如 CiteScan 现在已经有两次跑的记录）。G2 需要
-知道用哪一次的 `positioning.json`——如果用户只给了 repo 名字没给具体路径，Step 0 用 Glob
-找 `runs/<owner>-<repo>/*/positioning.json`，取时间戳最新的。这个设计的前提是"最新一次跑
-的定位就是当前有效的定位"，如果以后同一个仓库的定位候选被重新跑过、但用户还没在最新一次
-里重新确认 Gate 2，这个假设会出问题——目前没处理这种情况，遇到了再说，不提前设计。
+Every G1 run creates a new timestamped run directory (CiteScan, for instance, now has two runs
+on record). G2 needs to know which one's `positioning.json` to use — if the user only gives a
+repo name without a specific path, Step 0 uses Glob to find
+`runs/<owner>-<repo>/*/positioning.json` and takes the most recent timestamp. This design
+assumes "the most recent run's positioning is the currently valid one" — if the same repo's
+positioning candidates ever get regenerated but the user hasn't yet reconfirmed Gate 2 on the
+newest run, this assumption breaks. Not handled for now — deal with it if it comes up, no need
+to design for it preemptively.
 
-## 五、实测：预判的坑真的踩上了（2026-08-18，拿 CiteScan 跑的第一次）
+## Five: real test run — the predicted pitfall actually happened (2026-08-18, first CiteScan run)
 
-写完当天就拿 CiteScan 跑了一次（定位是"候选 2：Advisor Red-Flag Checker"），上面第四节
-预判的问题精确命中了：**`WebFetch` 直接拒绝整个 reddit.com 域名**（报错原文
-"Claude Code is unable to fetch from www.reddit.com"，不是限流不是超时，是工具层面硬性
-拒绝），1point3acres 和知乎的具体文章链接都是 HTTP 403（反爬虫拦截，不是网站不存在或链接
-失效）。
+Ran it against CiteScan the same day it was written (positioning: "Candidate 2: Advisor
+Red-Flag Checker"), and the issue predicted in section four above hit exactly as expected:
+**`WebFetch` flatly refuses the entire reddit.com domain** (error text verbatim: "Claude Code
+is unable to fetch from www.reddit.com" — not a rate limit, not a timeout, a hard tool-level
+refusal), and specific article links on 1point3acres and Zhihu both returned HTTP 403
+(anti-bot blocking, not the site not existing or the link being dead).
 
-这三个平台恰恰是候选二这个定位下最核心的渠道——Reddit 的 r/gradadmissions/r/PhD、
-1point3acres 和知乎这类社区，本来就是"人群聚集地"打分最高的地方。如果死板照着原始
-SKILL.md 的"验证不通过就 rejected"执行，会把这次搜渠道里最有价值的几条全部误杀，理由
-仅仅是一个工具限制，跟这些社区是否真实存在毫无关系。
+These three platforms are exactly the most central channels for this particular positioning —
+Reddit's r/gradadmissions/r/PhD, 1point3acres, and Zhihu are precisely the kind of "where the
+audience actually is" communities that would score highest. Rigidly following the original
+SKILL.md's "verification fails → rejected" would have wrongly discarded the most valuable
+results from this whole channel search, for a reason that has nothing to do with whether these
+communities are real.
 
-**当场改的 SKILL.md**：把"verified / rejected"两分法改成三分法，加了 `unverifiable`——
-工具打不开但有具体、可查证的搜索证据（真实帖子标题、URL，不是含糊的"应该存在"）支撑的
-候选，诚实标注"打不开的原因 + 支撑证据"，既不装作验证过，也不当幻觉丢掉。`rejected` 现在
-专门留给"真的验证失败或者查无实据"的情况。SKILL.md 里同时提醒：这次 `rejected` 数组是
-空的，不代表验证纪律松了，因为空的原因是"系统性工具限制"而不是"没认真查"，这两者要分清楚
-不能混为一谈。
+**Fixed SKILL.md on the spot**: changed the "verified / rejected" binary into a three-way
+split, adding `unverifiable` — candidates the tool can't open but that have concrete,
+checkable search evidence (real post titles, URLs, not a vague "this probably exists"),
+honestly labeled with "why it couldn't be opened + supporting evidence," neither pretending it
+was verified nor discarding it as a hallucination. `rejected` is now reserved specifically for
+"verification genuinely failed or there's no evidence at all." SKILL.md also notes: this run's
+`rejected` array being empty doesn't mean the verification discipline got lax — the reason it's
+empty is "a systemic tool restriction," not "wasn't checked carefully," and those two things
+need to be kept distinct.
 
-这次跑的完整结果（4 条 verified 的 awesome-list + 5 条 unverifiable 的社区）存档在
-`runs/DaTanUmanitoba-CiteScan/20260817T231902Z/channels.json` 和同目录的 `gate_3.md`。
+The full result from this run (4 verified awesome-lists + 5 unverifiable communities) is
+archived in `runs/DaTanUmanitoba-CiteScan/20260817T231902Z/channels.json` and the `gate_3.md`
+in the same directory.
 
-Gate 3 默认全不选这一条本身没出问题，实际用起来没有显得啰嗦——候选数量不多（9 条），
-分两块（verified / unverifiable）展示反而让"哪些是我真打开看过的、哪些是搜索佐证的"这个
-区别更清楚，值得保留。
+Gate 3 defaulting to nothing-selected held up fine in practice, didn't feel tedious — the
+candidate count wasn't huge (9), and splitting the presentation into two groups (verified /
+unverifiable) actually made it clearer which ones were genuinely opened and checked versus
+only search-corroborated — worth keeping.
 
-## 六、还没做的
+## Six: not yet done
 
-- 没验证过"渠道数量超过 10 条时按相关性排序展示"这条——这次只有 9 条，没触发这个分支
-- newsletter 这个渠道类型这次一条都没搜到/收录，不确定是这次搜索关键词没覆盖到，还是
-  这个定位下 newsletter 本来就不是主要渠道形式——下次换个定位方向跑的时候留意一下
-- `unverifiable` 里的渠道要不要在未来的 G3（文案）阶段区别对待（比如提示用户"这条我没法
-  帮你确认最新的版规，发之前自己再看一眼"），还没设计，等 G3 搭的时候一起想
+- Never tested "sort by relevance when verified channels exceed 10" — this run only had 9, so
+  that branch never triggered
+- Not a single newsletter-type channel was found/included this run — unclear whether the
+  search keywords just didn't cover it, or whether newsletters simply aren't a major channel
+  type for this particular positioning — worth watching next time a different positioning
+  direction gets run
+- Whether `unverifiable` channels should be treated differently at the future G3 (copywriting)
+  stage (e.g. reminding the user "I couldn't confirm this platform's current rules, check
+  yourself before posting") hasn't been designed yet — figure that out when G3 gets built

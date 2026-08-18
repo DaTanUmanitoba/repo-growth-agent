@@ -1,209 +1,260 @@
-# Repo Growth Agent — MVP 计划
+# Repo Growth Agent — MVP Plan
 
-> **一句话定位**：输入一个 GitHub repo，输出一份可执行的增长方案 —— 诊断打分、定位、改造清单、投递渠道、分平台文案 —— 发布动作永远由人来按下确认键。
+> **One-liner**: input a GitHub repo, output an actionable growth plan — diagnostic score,
+> positioning, revise plan, distribution channels, per-platform copy — publishing is always a
+> button a human presses.
 >
-> **不是什么**：不是自动发帖机器人。不自动在 HN / Reddit / X / issue 区发内容。
+> **What this is not**: not an auto-posting bot. Doesn't post content on HN / Reddit / X /
+> issue trackers automatically.
 
 ---
 
-## 0. 为什么需要多 Agent
+## 0. Why multiple agents are needed
 
-单 Agent 做不了，原因不是"任务多"，而是这几步的**输入源、评判标准、失败模式完全不同**：
+A single agent can't do this — not because there's "a lot of tasks," but because these steps
+have **completely different input sources, success criteria, and failure modes**:
 
-| 步骤 | 输入源 | 成功标准 | 典型失败 |
+| Step | Input source | Success criterion | Typical failure |
 |---|---|---|---|
-| 仓库分析 | 代码 + Git 历史 + API | 事实准确 | 编造不存在的功能 |
-| 打分 | 分析结果 + 固定 rubric | 可复现、可对比 | 打分漂移、每次不一样 |
-| 定位 | 分析 + 竞品 + 市场 | 人认可 | 自嗨、too generic |
-| 提升计划 | 打分低项 | 可落地、有优先级 | 一口气列 40 条 |
-| 渠道搜寻 | 联网搜索 | 渠道真实存在且对口 | 幻觉出不存在的 subreddit |
-| 文案 | 定位 + 渠道调性 | 符合平台规则 | 一套文案发所有平台 |
-| 数据追踪 | GitHub Traffic API | 归因正确 | 把自然增长算成渠道功劳 |
+| Repo analysis | Code + git history + API | Factual accuracy | Fabricating features that don't exist |
+| Scoring | Analysis results + fixed rubric | Reproducible, comparable | Score drift, different every run |
+| Positioning | Analysis + competitors + market | Human approval | Self-indulgent, too generic |
+| Revise plan | Low-scoring items | Actionable, prioritized | Dumping 40 items at once |
+| Channel scouting | Web search | Channel genuinely exists and fits | Hallucinating a subreddit that doesn't exist |
+| Copywriting | Positioning + channel tone | Matches platform norms | One draft blasted to every platform |
+| Traffic tracking | GitHub Traffic API | Correct attribution | Crediting a channel for organic growth |
 
-混在一个 prompt 里，模型会在"事实提取"和"创意发挥"之间串味 —— 这是这类系统最常见的翻车点。**分开的核心价值是隔离幻觉**：分析 Agent 只准引用它读到的东西，创意 Agent 只准基于分析 Agent 的结论发挥。
+Mixed into one prompt, the model ends up crossing wires between "fact extraction" and
+"creative liberty" — the most common failure mode for systems like this. **The core value of
+splitting them up is isolating hallucination**: the analysis agent may only cite what it
+actually read; the creative agent may only build on the analysis agent's conclusions.
 
 ---
 
-## 1. 系统架构
+## 1. System architecture
 
 ```
                         ┌──────────────┐
-                        │ Orchestrator │  状态机 + HITL 门控
+                        │ Orchestrator │  state machine + HITL gates
                         └──────┬───────┘
          ┌─────────────┬───────┼────────┬──────────────┐
          ▼             ▼       ▼        ▼              ▼
     ┌─────────┐  ┌─────────┐ ┌──────┐ ┌─────────┐ ┌─────────┐
-    │ A1 分析 │→ │ A2 打分 │ │A3定位│ │A5 渠道  │ │A7 追踪  │
+    │A1 Analyze│→│A2 Score │ │A3 Pos│ │A5 Channel│ │A7 Track │
     └─────────┘  └────┬────┘ └──┬───┘ └────┬────┘ └─────────┘
                       ▼         ▼          ▼
                   ┌─────────────────┐  ┌─────────┐
-                  │ A4 提升计划     │  │ A6 文案 │
+                  │ A4 Revise Plan  │  │A6 Copy  │
                   └─────────────────┘  └─────────┘
 ```
 
-### Agent 清单
+### Agent roster
 
-| ID | 名称 | 职责 | 工具 | 输出 |
+| ID | Name | Responsibility | Tools | Output |
 |---|---|---|---|---|
-| **A1** | Repo Analyst | 拉取并理解仓库：README、代码结构、依赖、demo、Git 活跃度、issue/PR 状况 | GitHub API, file read | `analysis.json` |
-| **A2** | Scorer | 按固定 rubric 打分，每项给证据引用 | 无（纯推理，输入受限） | `score.json` |
-| **A3** | Positioner | 一句话定位、ICP、关键词、竞品对比、差异点 | web search | `positioning.md` |
-| **A4** | Improver | 针对低分项生成改造清单（README 重写稿、topics、docs、demo 建议） | file write | `improvements/` |
-| **A5** | Channel Scout | 搜寻真实存在的对口渠道：awesome-list、subreddit、论坛、newsletter、会议 | web search + fetch | `channels.json` |
-| **A6** | Copywriter | 按渠道调性写草稿（HN / Reddit / X / 掘金 / V2EX 各不同） | 无 | `drafts/` |
-| **A7** | Tracker | 定期拉 star / traffic / referrer，做渠道归因 | GitHub API, cron | `metrics.db` + 周报 |
-| **O** | Orchestrator | 编排、状态持久化、HITL 门控、失败重试 | 全部 | `run_state.json` |
+| **A1** | Repo Analyst | Fetch and understand the repo: README, code structure, dependencies, demo, git activity, issue/PR state | GitHub API, file read | `analysis.json` |
+| **A2** | Scorer | Score against a fixed rubric, cite evidence for every item | None (pure reasoning, restricted input) | `score.json` |
+| **A3** | Positioner | One-line positioning, ICP, keywords, competitor comparison, differentiation | web search | `positioning.md` |
+| **A4** | Improver | Generate a revise plan for low-scoring items (README rewrite, topics, docs, demo suggestions) | file write | `improvements/` |
+| **A5** | Channel Scout | Find real, on-target distribution channels: awesome-lists, subreddits, forums, newsletters, conferences | web search + fetch | `channels.json` |
+| **A6** | Copywriter | Write drafts matched to each channel's tone (HN / Reddit / X / Juejin / V2EX all differ) | None | `drafts/` |
+| **A7** | Tracker | Periodically pull stars/traffic/referrers, attribute to channels | GitHub API, cron | `metrics.db` + weekly report |
+| **O** | Orchestrator | Orchestration, state persistence, HITL gates, retry on failure | Everything | `run_state.json` |
 
-**A2 特别设计**：Scorer 不联网、不读原始 repo，只吃 A1 的结构化输出。这样打分才可复现、跨项目可比。
-
----
-
-## 2. Human-in-the-Loop 门控
-
-这是整个系统的骨架，不是补丁。四道门，每道门人可以 **通过 / 修改 / 打回重做**：
-
-```
-A1 分析 → A2 打分
-              │
-        ┌─────▼─────────────────────────────────┐
-        │ 🚦 Gate 1：事实核对                    │
-        │ "分析里有说错的地方吗？"                │
-        │ 人改一处 → 后面全部重算                 │
-        └─────┬─────────────────────────────────┘
-              ▼
-           A3 定位
-              │
-        ┌─────▼─────────────────────────────────┐
-        │ 🚦 Gate 2：定位确认（最关键的一道）      │
-        │ 给 3 个候选定位，人选 1 个或自己写       │
-        │ 定位错了，后面所有文案都是废的           │
-        └─────┬─────────────────────────────────┘
-              ▼
-      A4 提升计划 + A5 渠道搜寻
-              │
-        ┌─────▼─────────────────────────────────┐
-        │ 🚦 Gate 3：范围裁剪                    │
-        │ 改造项勾选（默认只勾 P0）               │
-        │ 渠道清单勾选（默认全不勾，人主动选）      │
-        └─────┬─────────────────────────────────┘
-              ▼
-           A6 文案
-              │
-        ┌─────▼─────────────────────────────────┐
-        │ 🚦 Gate 4：发布确认（永不自动化）        │
-        │ 逐条 review → 复制 → 人自己去发         │
-        │ 系统只记录"我发了"，不代发              │
-        └─────┬─────────────────────────────────┘
-              ▼
-           A7 追踪 → 下一轮
-```
-
-**Gate 4 的红线**：MVP 到 V2 都不做自动发布。原因有三 —— (1) HN/Reddit 反自动化极严，封号风险实打实；(2) 自动化内容对社区是污染，反噬项目口碑；(3) 人在发布前的最后一眼，是幻觉的最后一道过滤网。
-
-**门控实现**：每道门写一个 `gate_N.md` 到工作目录，里面是待确认内容 + 人可直接编辑的字段。人改完文件，orchestrator 读回来继续。CLI 阶段这样最省事，也天然留了审计记录。
+**A2's special design**: the Scorer has no web access and doesn't read the raw repo, it only
+consumes A1's structured output. This is what keeps scoring reproducible and comparable across
+projects.
 
 ---
 
-## 3. 打分 Rubric（A2 的固定标准）
+## 2. Human-in-the-Loop gates
 
-总分 100，每项必须附**证据引用**（指向 A1 输出的具体字段），不给证据的分数无效。
+This is the backbone of the whole system, not a patch bolted on. Four gates, and at each one
+the human can **approve / edit / send back**:
 
-| 维度 | 权重 | 检查项 |
+```
+A1 Analyze → A2 Score
+              │
+        ┌─────▼─────────────────────────────────┐
+        │ 🚦 Gate 1: Fact check                    │
+        │ "Anything wrong in the analysis?"        │
+        │ Human corrects one thing → everything     │
+        │ downstream recalculates                   │
+        └─────┬─────────────────────────────────┘
+              ▼
+           A3 Positioning
+              │
+        ┌─────▼─────────────────────────────────┐
+        │ 🚦 Gate 2: Positioning confirmation      │
+        │ (the most important one)                 │
+        │ 3 candidates, human picks 1 or writes own │
+        │ Wrong positioning = everything downstream │
+        │ is wasted work                            │
+        └─────┬─────────────────────────────────┘
+              ▼
+      A4 Revise Plan + A5 Channel Scouting
+              │
+        ┌─────▼─────────────────────────────────┐
+        │ 🚦 Gate 3: Scope trimming                 │
+        │ Revise items checked (P0 checked by       │
+        │ default)                                  │
+        │ Channel list checked (nothing checked by  │
+        │ default, human picks actively)            │
+        └─────┬─────────────────────────────────┘
+              ▼
+           A6 Copywriting
+              │
+        ┌─────▼─────────────────────────────────┐
+        │ 🚦 Gate 4: Publish confirmation           │
+        │ (never automated)                         │
+        │ Review each one → copy → human posts it   │
+        │ themselves                                │
+        │ System only ever logs "I posted it,"      │
+        │ never posts on its own                    │
+        └─────┬─────────────────────────────────┘
+              ▼
+           A7 Track → next round
+```
+
+**Gate 4's red line**: no automated publishing, from MVP through V2. Three reasons —
+(1) HN/Reddit are extremely strict about automation, the ban risk is real; (2) automated
+content pollutes communities and damages the project's own reputation; (3) the human's last
+look before publishing is the final filter against hallucination.
+
+**How the gates are implemented**: each gate writes a `gate_N.md` to the working directory,
+containing what needs confirming plus fields the human can edit directly. Once the human edits
+the file, the orchestrator reads it back and continues. Simplest option at the CLI stage, and
+it leaves a natural audit trail.
+
+---
+
+## 3. Scoring rubric (A2's fixed standard)
+
+100 points total, every item needs a **cited piece of evidence** (pointing at a specific field
+from A1's output) — a score without evidence is invalid.
+
+| Dimension | Weight | Checklist items |
 |---|---:|---|
-| **首屏说服力** | 25 | 一句话定位是否在前 3 行 / 有无 demo GIF 或截图 / 有无 live demo 链接 / badge 是否克制 |
-| **上手成本** | 20 | quickstart 能否 5 分钟跑通 / 是否有免安装入口 / 依赖是否吓人 / 有无 copy-paste 可执行的第一条命令 |
-| **可发现性** | 20 | GitHub topics 数量与质量 / description 关键词 / 有无外部文章可被搜索命中 / 有无 awesome-list 收录 |
-| **可信度** | 15 | LICENSE / 测试 / CI / 近 90 天提交活跃度 / issue 响应 / 有无 CHANGELOG |
-| **贡献友好** | 10 | CONTRIBUTING / good-first-issue / 代码结构清晰度 |
-| **社区资产** | 10 | star / fork / 讨论区 / 外部提及数 |
+| **First-Impression Persuasiveness** | 25 | Is the one-liner in the first 3 lines / is there a demo GIF or screenshot / is there a live demo link / are badges kept restrained |
+| **Onboarding Cost** | 20 | Can quickstart run in 5 minutes / is there a no-install entry point / are dependencies intimidating / is there a copy-pasteable first command |
+| **Discoverability** | 20 | Quantity and quality of GitHub topics / description keywords / any external articles that would surface it in search / listed in any awesome-list |
+| **Credibility** | 15 | LICENSE / tests / CI / commit activity in the last 90 days / issue response / CHANGELOG present |
+| **Contribution Friendliness** | 10 | CONTRIBUTING / good-first-issue / code structure clarity |
+| **Community Assets** | 10 | stars / forks / Discussions / external mentions |
 
-分档：**0–40 先别推广，推了也留不住人** ｜ **41–70 改完首屏再推** ｜ **71+ 重点砸渠道**
-
----
-
-## 4. 实例：CiteScan（已实拉验证）
-
-`https://github.com/DaTanUmanitoba/CiteScan` —— Scholar Citation Integrity Detector，Python 3.11 + Streamlit，MIT，1 star。
-
-**A1 事实**：description 写得很好（已含关键词 + 受众）；README 有 quickstart / 测试 / 部署 / 数据源 / 项目结构 / 已知限制 / 截图；有 Streamlit Cloud 免安装 demo。
-
-**A2 初判**：这个项目**不是 README 烂**，而是**分发为零**。可发现性一项接近 0 分 —— 这类项目的天然受众（申请 PhD 的学生）根本不在 GitHub 上闲逛。
-
-**A3 定位方向**：候选一是"学术诚信检测工具"（面向研究者/期刊，市场小但精准），候选二是"选导师避坑器"（面向申请者，人群巨大、痛点极强、传播性高）。**候选二明显更好** —— 但这正是 Gate 2 该让人拍板的，不是 agent 说了算。
-
-**A5 渠道方向**（人群决定渠道）：r/gradadmissions、r/PhD、一亩三分地、知乎"如何选导师"、Twitter 学术圈、以及 awesome-open-science 类列表。**注意这些渠道大多不在 GitHub 生态里** —— 这恰恰说明为什么 Channel Scout 必须联网真搜，而不是套模板。
-
-**结论**：CiteScan 是"好产品 + 零分发"的典型样本，非常适合当第一个 dogfood 目标。
+Tiers: **0–40, don't promote yet, it wouldn't retain anyone** | **41–70, fix the first
+impression, then promote** | **71+, worth investing in channels**
 
 ---
 
-## 5. 分期交付
+## 4. Case study: CiteScan (validated against a real repo)
 
-### P0 — MVP（先做这个）
-`repo url → 一份 markdown 报告`
+`https://github.com/DaTanUmanitoba/CiteScan` — Scholar Citation Integrity Detector, Python
+3.11 + Streamlit, MIT, 1 star.
 
-- A1 + A2 + A3 + A4，串行跑
-- Gate 1、Gate 2 用文件确认
-- 输出：诊断报告 + 打分 + 定位候选 + README 重写稿
-- **验收**：拿 CiteScan 跑一遍，报告里的建议我自己看了愿意照做
+**A1 facts**: the description is well-written (already has keywords + audience); the README
+has quickstart / tests / deployment / data sources / project structure / known limitations /
+screenshots; there's a no-install demo on Streamlit Cloud.
 
-### P1 — 渠道与文案
-- A5 Channel Scout（**必须带 URL 校验**：搜到的每个渠道要能 fetch 通，防幻觉）
-- A6 Copywriter，每渠道一稿 + 该渠道的规则提示（如 HN 不能标题党、Reddit 各版自我推广规则）
-- Gate 3、Gate 4
+**A2 initial take**: this project **isn't a bad README**, it's **zero distribution**.
+Discoverability is near 0 — this kind of project's natural audience (students applying to PhD
+programs) simply doesn't browse GitHub.
 
-### P2 — 追踪闭环
-- A7 Tracker：定时拉 `/traffic/views`、`/traffic/clones`、`/traffic/popular/referrers`
-- 渠道归因：发布时间戳 vs. referrer 峰值对齐
-- 周报：哪个渠道有效 → 反馈给 A5 调整下一轮
+**A3 positioning directions**: Candidate 1 is "academic integrity detection tool" (targeting
+researchers/journal editors, a small but precise market), Candidate 2 is "advisor red-flag
+checker" (targeting applicants, a huge audience, strong pain point, high viral potential).
+**Candidate 2 is clearly stronger** — but that's exactly the call Gate 2 should leave to the
+human, not the agent.
 
-### P3 —（可选）Web UI
-CLI 验证有价值之后再说。别一上来做界面。
+**A5 channel directions** (audience determines channels): r/gradadmissions, r/PhD,
+1point3acres, Zhihu's "how to choose an advisor" threads, academic Twitter, and
+awesome-open-science-style lists. **Note that most of these channels aren't in the GitHub
+ecosystem at all** — which is exactly why the Channel Scout has to be a real web search, not a
+template.
+
+**Conclusion**: CiteScan is a textbook example of "good product, zero distribution" — a great
+first dogfooding target.
 
 ---
 
-## 6. 技术选型
+## 5. Phased delivery
 
-- **语言**：Python 3.11+
-- **Agent 框架**：Claude Agent SDK，模型 `claude-sonnet-5`（A3 定位这类创意步骤可试 `claude-opus-5`）
-- **数据**：GitHub REST API（traffic 需 repo push 权限的 token）、web search
-- **状态**：文件系统即数据库 —— 每次 run 一个目录，所有中间产物落盘为 md/json。**可读、可手改、可 diff，天然适配 HITL**
-- **不引入**：向量库、消息队列、任何 orchestration 平台。MVP 阶段全是过度设计
+### P0 — MVP (build this first)
+`repo url → a markdown report`
+
+- A1 + A2 + A3 + A4, run in sequence
+- Gate 1 and Gate 2 confirmed via files
+- Output: diagnostic report + score + positioning candidates + README rewrite draft
+- **Acceptance**: run it against CiteScan once; I look at the report's suggestions myself and
+  am willing to act on them
+
+### P1 — Channels and copy
+- A5 Channel Scout (**must include URL verification**: every channel found has to actually
+  fetch successfully, guarding against hallucination)
+- A6 Copywriter, one draft per channel + that channel's rule reminders (e.g. HN doesn't allow
+  clickbait titles, each subreddit's own self-promotion rules)
+- Gate 3, Gate 4
+
+### P2 — Tracking loop
+- A7 Tracker: periodically pull `/traffic/views`, `/traffic/clones`,
+  `/traffic/popular/referrers`
+- Channel attribution: align publish timestamps against referrer spikes
+- Weekly report: which channels worked → feeds back into A5 for the next round
+
+### P3 — (optional) Web UI
+Only after the CLI has proven its value. Don't build a UI up front.
+
+---
+
+## 6. Technical choices
+
+- **Language**: Python 3.11+
+- **Agent framework**: Claude Agent SDK, model `claude-sonnet-5` (creative steps like A3
+  positioning can try `claude-opus-5`)
+- **Data**: GitHub REST API (traffic needs a token with repo push permission), web search
+- **State**: the filesystem is the database — each run gets its own directory, every
+  intermediate artifact lands as md/json. **Readable, hand-editable, diffable — a natural fit
+  for HITL**
+- **Not introduced**: vector databases, message queues, any orchestration platform. All
+  over-engineering at the MVP stage.
 
 ```
 runs/<repo>/<timestamp>/
   ├── analysis.json       A1
   ├── score.json          A2
-  ├── gate_1.md           🚦 人在这里改
+  ├── gate_1.md            🚦 human edits here
   ├── positioning.md      A3
-  ├── gate_2.md           🚦 人在这里选
+  ├── gate_2.md             🚦 human picks here
   ├── improvements/       A4
-  ├── channels.json       A5
-  ├── gate_3.md           🚦 人在这里勾
-  ├── drafts/             A6
-  └── gate_4.md           🚦 人在这里发
+  ├── channels.json        A5
+  ├── gate_3.md              🚦 human checks boxes here
+  ├── drafts/              A6
+  └── gate_4.md              🚦 human publishes here
 ```
 
 ---
 
-## 7. 风险
+## 7. Risks
 
-| 风险 | 应对 |
+| Risk | Mitigation |
 |---|---|
-| **幻觉渠道**（不存在的 subreddit / awesome-list） | A5 每条结果必须 fetch 验证通过才进清单；验证失败直接丢弃 |
-| **打分漂移**（同一 repo 两次跑分数差很多） | A2 输入受限 + 固定 rubric + 强制证据引用；回归测试用固定样本 repo 校验 |
-| **文案千篇一律** | 每个渠道单独的 style guide 作为 A6 的输入，而不是一个通用 prompt |
-| **平台封号** | 不做自动发布。红线。 |
-| **建议太多做不完** | A4 强制输出不超过 5 条 P0；其余降级到 backlog |
-| **API 限流** | GitHub token + 结果缓存到 run 目录 |
+| **Hallucinated channels** (a subreddit / awesome-list that doesn't exist) | Every A5 result must fetch-verify successfully to enter the list; failed verification is dropped outright |
+| **Score drift** (the same repo scores very differently run to run) | A2's input is restricted + fixed rubric + mandatory evidence citations; regression-test against a fixed sample repo |
+| **Copy that reads the same everywhere** | A separate style guide per channel feeds into A6, instead of one generic prompt |
+| **Platform bans** | No automated publishing. Red line. |
+| **Too many suggestions to act on** | A4 caps output at 5 P0 items; the rest downgrade to backlog |
+| **API rate limits** | GitHub token + cache results to the run directory |
 
 ---
 
-## 8. 下一步
+## 8. Next steps
 
-1. 搭 A1 + A2，用 CiteScan 跑通，人工核对分析准确率
-2. 校准 rubric：再拿 3–5 个已知项目（一个高 star、一个中等、一个冷启动）验证分数分布合理
-3. 接 A3 + Gate 2，产出 CiteScan 的定位候选
-4. 手动完成 CiteScan 的一轮推广，把过程记录下来 —— **这份记录就是 A5/A6 的 prompt 蓝本**
+1. Build A1 + A2, run against CiteScan, manually check analysis accuracy
+2. Calibrate the rubric: run it against 3–5 more known projects (one high-star, one
+   mid-range, one cold-start) to confirm the score distribution is sane
+3. Wire up A3 + Gate 2, produce CiteScan's positioning candidates
+4. Manually run CiteScan through one full promotion cycle and record the process — **that
+   record becomes the prompt blueprint for A5/A6**
 
-> 核心原则：**先手动做一遍，再自动化**。没亲手推过一次项目，写出来的 agent 只会生成正确的废话。
+> Core principle: **do it by hand once before automating it**. An agent built without ever
+> having promoted a project by hand will only produce correct-sounding filler.

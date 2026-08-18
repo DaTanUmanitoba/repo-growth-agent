@@ -1,98 +1,116 @@
 ---
 name: channel-scout
 description: >
-  G2 策略官：给已经跑过 G1 诊断、定位已经在 Gate 2 确认过的仓库找真实存在的投递渠道
-  （subreddit、论坛、newsletter、awesome-list）。每条渠道必须尝试 WebFetch 验证，通过的
-  正常收录；打不开但有扎实搜索证据支撑的（如 Reddit 被工具层拦截）诚实标成 unverifiable，
-  不装作验证过也不当幻觉丢掉；两者都没有的才进 rejected。
-  Triggers on: find channels, channel scouting, scout channels, 渠道搜寻, 找渠道,
-  找地方推广, 找投放渠道, /scout
+  G2 strategist: finds real distribution channels (subreddits, forums, newsletters,
+  awesome-lists) for a repo that's already been through G1 diagnosis with a positioning
+  confirmed at Gate 2. Every candidate must be attempted via WebFetch; ones that open
+  successfully are recorded normally; ones that are blocked but backed by solid search
+  evidence (e.g. Reddit blocked at the tool level) are honestly marked unverifiable rather
+  than being treated as either verified or a hallucination.
+  Triggers on: find channels, channel scouting, scout channels, /scout
 allowed-tools: Read, Write, Glob, Bash(mkdir:*), Bash(date:*), WebSearch, WebFetch
 ---
 
 # Channel Scout (G2)
 
-对应 [Plan_MVP.md](../../../Plan_MVP.md) 的 G2 策略官。**原计划里 G2 还包含"提升计划"，
-但那部分已经在 G1 诊断官的 Step 2.5 里做掉了**（见
-[repo-diagnostician/SKILL.md](../repo-diagnostician/SKILL.md)），所以这个技能实际只做
-渠道搜寻这一半。
+Corresponds to the G2 strategist in [Plan_MVP.md](../../../Plan_MVP.md). **The original plan
+had G2 also covering "revise plan," but that half already got done in G1 diagnostician's
+Step 2.5** (see [repo-diagnostician/SKILL.md](../repo-diagnostician/SKILL.md)), so this skill
+only does the channel-scouting half.
 
-**前置条件**：目标仓库必须已经跑过 G1 诊断官，并且在 Gate 2 确认过定位（`positioning.json`
-里要能看出用户选的是哪个候选，不是只有 agent 的推荐）。没有这个前提就没法搜渠道——渠道
-是围着"目标受众是谁"转的，定位没定，渠道搜了也是瞎搜。
+**Prerequisite**: the target repo must have already been through G1 diagnosis, with a
+positioning confirmed at Gate 2 (`positioning.json` needs to show which candidate the *user*
+picked, not just the agent's recommendation). Without this, there's nothing to search
+around — channel scouting revolves entirely around "who's the target audience," and without a
+locked-in positioning, searching for channels is just guessing.
 
-**核心纪律**：这一步允许联网搜索，但**搜出来的候选不能直接进清单**，必须逐条尝试用
-WebFetch 实际打开验证。打不开、内容不符、或者查无实据的都不能悄悄丢掉——要么进
-`unverifiable`（工具限制但有扎实证据），要么进 `rejected`（真查不到或对不上）。这两个
-列表本身就是"纪律真的被执行了"的证据。
+**Core discipline**: this step allows web search, but **search results can't go straight into
+the list** — every candidate must be attempted via WebFetch first. Anything that can't be
+opened, doesn't match, or can't be substantiated must not be quietly dropped — it goes either
+into `unverifiable` (tool-blocked but backed by solid evidence) or `rejected` (genuinely
+couldn't be found or didn't match). These two lists are themselves the proof that the
+discipline was actually followed.
 
-## 触发方式
+## Trigger conditions
 
-用户说"帮 xxx 找渠道"、"channel scouting for <repo>"、"/scout <repo 或 run 目录>"，或者在
-G1 Gate 2 确认定位之后接着说"找渠道"。
+The user says "find channels for xxx," "channel scouting for <repo>," "/scout <repo or run
+directory>," or follows up right after confirming positioning at G1's Gate 2 with "find
+channels."
 
-## Step 0: 定位输入
+## Step 0: Read the positioning
 
-如果用户给的是一个 run 目录路径，直接用。如果只给了 repo 名字，用 Glob 找
-`runs/<owner>-<repo>/*/positioning.json`，取时间戳最新的那个目录。
+If the user gave a run directory path, use it directly. If they only gave a repo name, use
+Glob to find `runs/<owner>-<repo>/*/positioning.json` and take the most recent timestamp.
 
-Read 这个目录里的 `positioning.json`：**取用户在 Gate 2 里实际选的候选，不是
-`recommended_index`**。如果从对话历史或文件里都看不出用户选的是哪个，直接问用户，不要
-凭 `recommended_index` 替用户做主。
+Read `positioning.json` in that directory: **take the candidate the user actually picked at
+Gate 2, not `recommended_index`**. If neither the conversation history nor the files make it
+clear which one the user picked, ask directly — don't decide on the user's behalf using
+`recommended_index`.
 
-也 Read 同目录的 `analysis.json`，了解项目实际能力——避免后面写渠道相关性说明时编造项目
-没有的功能。
+Also read `analysis.json` in the same directory to understand the project's actual
+capabilities — this avoids inventing features the project doesn't have when writing
+relevance notes later.
 
-## Step 1: 搜渠道候选（联网，这一步先不验证）
+## Step 1: Search for candidate channels (web access allowed, no verification yet)
 
-围绕**选定候选**的 `target_audience` 和 `keywords` 用 WebSearch：
-- Reddit 子版（搜关键词 + "best subreddit for"，或关键词 + site:reddit.com）
-- 垂直论坛/社区（英文/中文都搜——如果受众信号里有中文社区特征，比如候选定位提到的知乎/
-  一亩三分地这类，也要搜中文渠道，不要只搜英文）
-- awesome-list（搜"awesome-list" + 关键词）
-- newsletter（搜关键词 + newsletter）
+Using the selected candidate's `target_audience` and `keywords`, run WebSearch across:
+- Subreddits (keyword + "best subreddit for," or keyword + site:reddit.com)
+- Vertical forums/communities (search both English and non-English — if the audience signals
+  point to a non-English community, like Zhihu or 1point3acres showing up in the positioning,
+  search those too, don't limit to English)
+- Awesome-lists (search "awesome-list" + keyword)
+- Newsletters (search keyword + newsletter)
 
-一次搜索通常能拿到 10-20 个候选，先都记下来（名字+URL+搜索时看到的简介），不做取舍判断，
-全部进 Step 2 逐条验证。
+A single search pass usually turns up 10–20 candidates. Record them all first (name + URL +
+whatever description showed up in the search) without making any keep/drop decisions yet —
+everything goes to Step 2 for individual verification.
 
-## Step 2: 逐条验证（不许跳过任何一条）
+## Step 2: Verify each one individually (skip none)
 
-**每条候选都要实际尝试 WebFetch 打开确认**，看三件事：
+**Every candidate must actually be attempted via WebFetch**, checking three things:
 
-1. 链接真实可访问（不是 404、不是已下线、不是域名被抢注）
-2. 内容确实匹配这条候选声称的主题（不是搜索关键词凑巧命中一个不相关页面）
-3. 有没有自我推广相关的规则（subreddit 的 self-promotion 规则、要求先攒 karma、只能发在
-   固定的 weekly thread 这类）——fetch 到什么就记什么，没看到明确规则就写 `"unknown"`，
-   不要脑补"应该是这样"
+1. The link is genuinely reachable (not a 404, not defunct, not a squatted domain)
+2. The content actually matches what the candidate claims to be about (not a keyword match
+   that happened to land on an unrelated page)
+3. Whether there's any self-promotion rule (a subreddit's self-promotion policy, a karma
+   requirement, restriction to a fixed weekly thread, that kind of thing) — record whatever
+   was actually fetched; if no explicit rule is visible, write `"unknown"`, don't guess
+   "probably works like this"
 
-**三种结果，不是两种**——这是 2026-08-18 第一次实跑 CiteScan 时踩出来的坑：Reddit 全域名
-被 `WebFetch` 工具层拦截（"Claude Code is unable to fetch from www.reddit.com"），
-1point3acres、知乎这类中文社区常见 403（反爬虫，不是网站不存在）。**这种"工具打不开"跟
-"内容验证不通过"是两回事**，不能因为工具限制就把明摆着真实存在的社区（Reddit 这种规模的
-平台）当成幻觉渠道拒掉——但也不能假装自己真打开验证过。于是分三类：
+**Three outcomes, not two** — this is a lesson learned the hard way running CiteScan on
+2026-08-18: `WebFetch` refuses the entire reddit.com domain outright ("Claude Code is unable
+to fetch from www.reddit.com"), and Chinese communities like 1point3acres and Zhihu commonly
+return 403 (anti-bot, not "the site doesn't exist"). **A tool being unable to open something
+is a different problem from content failing verification** — a tool limitation can't be used
+as grounds to reject a community that plainly exists at the scale of Reddit, but it's equally
+wrong to pretend it was actually opened and checked. Hence three buckets:
 
-- **`channels`**：WebFetch 成功打开，内容确认相符 → 正常收录，`verified: true`
-- **`unverifiable`**：WebFetch 因为工具层限制（域名被拦、403 反爬）打不开，但有**多条独立
-  的 WebSearch 结果**（具体的帖子标题、URL，不是一句"应该有这个社区"）能佐证这个渠道真实
-  存在且和候选相关 → 收录，但诚实标注打不开的原因和支撑证据，不装作验证过
-- **`rejected`**：WebFetch 打开了但内容确实不符（404、废弃、主题对不上），或者除了工具
-  拦截之外**没有**扎实的搜索证据支撑存在性 → 丢弃，写清楚原因
+- **`channels`**: WebFetch opened successfully, content confirmed to match → recorded
+  normally, `verified: true`
+- **`unverifiable`**: WebFetch couldn't open it due to a tool-level restriction (domain
+  blocked, 403 anti-bot), but there's **multiple independent WebSearch results** (concrete
+  post titles, URLs — not a vague "this community probably exists") backing up that the
+  channel is real and relevant → recorded, with the block reason and supporting evidence
+  stated honestly, no pretending it was verified
+- **`rejected`**: WebFetch opened it but the content genuinely doesn't match (404, defunct,
+  off-topic), or there's **no** solid search evidence supporting its existence beyond the tool
+  block → dropped, with the reason written down
 
-写 `channels.json`：
+Write `channels.json`:
 
 ```json
 {
   "run_dir": "runs/<owner>-<repo>/<timestamp>",
-  "positioning_selected": "候选 2：Advisor Red-Flag Checker",
+  "positioning_selected": "Candidate 2: Advisor Red-Flag Checker",
   "channels": [
     {
       "name": "helenahartmann/awesome-PhD",
       "url": "https://github.com/...",
       "platform_type": "awesome-list",
-      "relevance_note": "为什么这个渠道匹配选定候选的受众/定位，具体到人群不是泛泛而谈",
+      "relevance_note": "why this channel matches the selected candidate's audience/positioning, specific to the actual audience, not vague",
       "verified": true,
-      "verification_note": "WebFetch 到的内容摘要，说明确实活跃且主题相符",
-      "self_promo_rule": "从 fetch 到的规则页/CONTRIBUTING 摘录；没看到明确规则就填 unknown"
+      "verification_note": "summary of the fetched content, showing it's actually active and on-topic",
+      "self_promo_rule": "excerpted from a fetched rules page/CONTRIBUTING; write unknown if none was found"
     }
   ],
   "unverifiable": [
@@ -100,47 +118,57 @@ Read 这个目录里的 `positioning.json`：**取用户在 Gate 2 里实际选�
       "name": "r/gradadmissions",
       "url": "https://www.reddit.com/r/gradadmissions/",
       "platform_type": "subreddit",
-      "relevance_note": "为什么这个渠道匹配选定候选的受众/定位",
-      "reason_unverifiable": "WebFetch 工具层拦截 reddit.com 全域名，不是内容问题",
-      "supporting_search_evidence": "WebSearch 里具体哪几条结果佐证了这个渠道的存在和相关性"
+      "relevance_note": "why this channel matches the selected candidate's audience/positioning",
+      "reason_unverifiable": "WebFetch is blocked from the entire reddit.com domain at the tool level, not a content issue",
+      "supporting_search_evidence": "which specific WebSearch results back up this channel's existence and relevance"
     }
   ],
   "rejected": [
-    {"candidate": "搜到但验证没过的名字/URL", "reason": "404 / 内容不符 / 已废弃 / 没有扎实证据支撑存在性"}
+    {"candidate": "name/URL that was found but failed verification", "reason": "404 / content mismatch / defunct / no solid evidence of existence"}
   ]
 }
 ```
 
-`rejected` 数组允许为空，但如果 Step 1 搜到的候选一个都没被拒绝，先想清楚是"这次搜索质量
-确实高"还是"验证没做够严格"——注意这跟"WebFetch 被工具拦截"是两件不同的事，遇到系统性
-工具限制（整个平台打不开）不代表验证纪律松了，只要 `unverifiable` 里的证据是扎实的具体
-搜索结果，不是含糊的"应该存在"就行。
+The `rejected` array is allowed to be empty, but if nothing found in Step 1 got rejected,
+stop and think about whether that's "this search was genuinely high quality" or "verification
+wasn't strict enough" — note this is a different question from "WebFetch got tool-blocked":
+hitting a systemic tool restriction (an entire platform being unreachable) doesn't mean the
+discipline was relaxed, as long as what's in `unverifiable` is backed by solid, specific
+search results rather than a vague "probably exists."
 
-## 🚦 Gate 3: 渠道范围裁剪（默认全不选，跟 G1 的门不一样）
+## 🚦 Gate 3: Channel scope (defaults to nothing selected — different from G1's gates)
 
-**这道门默认状态是"全不选"，不是"默认接受"。** G1 的两道门是"事实/定位对不对，人来확认"，
-这道门不一样——渠道要不要投，是用户自己的时间投入和个人形象判断，不是靠"对不对"能回答的
-问题，所以不能像 Gate 1/2 那样给个"默认接受，有问题再说"的基调。
+**This gate's default state is "nothing selected," not "accept by default."** G1's two gates
+answer "is this judgment correct" — a factual question, where trusting the analysis by default
+and only correcting what's wrong makes sense. Gate 3 answers "do you actually want to post
+here" — that's not a factual question, it's the user's own time investment and personal-brand
+call, and the agent has no standing to "accept on the user's behalf" by default.
 
-在对话里分两块列出来（不要混在一起）：先是 `channels` 里 `verified: true` 的（名字 + 相关性
-说明 + 自我推广规则），再是 `unverifiable` 里的（名字 + 相关性 + 为什么打不开 + 支撑证据），
-**顺手写一份 `gate_3.md`** 到同一个 run 目录，也简要提一下 `rejected` 里有几条、为什么被拒
-（证明验证是认真做的）。然后问：
+In the chat, list the two groups separately (don't mix them together): first the `verified:
+true` entries in `channels` (name + relevance note + self-promotion rule), then the entries in
+`unverifiable` (name + relevance + why it couldn't be opened + supporting evidence). **Also
+write a `gate_3.md`** to the same run directory, and briefly mention how many entries are in
+`rejected` and why (proof the verification was done seriously). Then ask:
 
-> 这些渠道里，你想先投哪几个？告诉我编号——我接下来只会针对你选的这些渠道做事（以后 G3
-> 写文案的时候），没选的不会自动进入下一步。
+> Which of these channels do you actually want to pursue? Give me the numbers — I'll only act
+> on the ones you pick (once G3 writes copy), anything not picked doesn't automatically move
+> forward.
 
-**在用户明确选定之前不要假设"全选"或"全不选"。** 等用户回复后，把选定的渠道记录下来
-（比如在 `gate_3.md` 顶部加一行 `SELECTED: r/gradadmissions, r/PhD`），后面 G3（文案，
-还没搭）接手时直接读这个。
+**Don't assume "select all" or "select none" before the user responds explicitly.** Once they
+reply, record the selection (e.g. add a `SELECTED: r/gradadmissions, r/PhD` line at the top of
+`gate_3.md`) so G3 (copywriting, not built yet) can read it directly when it picks this up.
 
-## 已知的简化
+## Known simplifications
 
-- 这一步只做"存在性 + 相关性"验证，不做"渠道质量/流量打分"——渠道值不值得投，交给用户
-  自己判断，不越俎代庖
-- newsletter/邮件列表这类没有公开页面可以 WebFetch 验证的，直接跳过，不列入候选——除非能
-  找到公开的介绍页/往期归档页可以验证
-- 不做自动发帖，不碰任何账号相关操作——这是 Plan_MVP.md 写死的红线，这个技能的
-  `allowed-tools` 里也没有能发帖的工具，物理上做不到
-- 一次搜索/验证的渠道数量没有硬性上限，但如果验证通过的超过 10 条，Gate 3 展示时按相关性
-  排序，不要堆一个未排序的长列表让用户自己挑
+- This step only verifies "does it exist + is it relevant" — it does not score channel
+  quality/traffic. Whether a channel is worth pursuing is left to the user's own judgment, not
+  this skill's call.
+- Newsletters/mailing lists with no public page that WebFetch can verify are simply skipped
+  and not listed as candidates — unless there's a public sign-up page or archive page that can
+  be verified.
+- No automated posting, no touching anything account-related — this is a hard red line from
+  Plan_MVP.md, and this skill's `allowed-tools` doesn't include anything that could post
+  either, so it's physically impossible.
+- There's no hard cap on how many channels get searched/verified in one pass, but if more than
+  10 pass verification, sort Gate 3's presentation by relevance instead of dumping an
+  unordered wall of options on the user.

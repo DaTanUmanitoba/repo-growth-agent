@@ -1,73 +1,100 @@
-# G3 文案官 — 搭建笔记
+# G3 Copywriter — Build Notes
 
-跟 G1/G2 同一套架构（Claude Code 技能，纪律写在 SKILL.md 里）。这份笔记只记 G3 特有的决策。
+Same architecture as G1/G2 (a Claude Code skill, discipline written into SKILL.md). These
+notes only cover what's specific to G3.
 
-## 一、红线怎么落到实处：不是靠自觉，是靠 `allowed-tools` 里根本没有能发布的工具
+## One: how the red line actually gets enforced — not by discipline, by `allowed-tools` having nothing that can publish
 
-Plan_MVP.md 里 Gate 4 早就写死"永不自动化"，但光在文档里说"不要自动发"不够可靠——真正
-落地的方式是 `growth-copywriter/SKILL.md` 的 `allowed-tools` 就没给任何能提交内容的工具
-（没有能开 PR 的、没有能发 HTTP POST 的、没有浏览器自动化）。这样"不发布"不是一条需要
-每次都记得遵守的规则，是这个技能在工具权限层面**做不到**的事——跟 G2 里"不做自动发帖"是
-同一个思路的延续，只是这次红线更重，值得单独强调一遍。
+Plan_MVP.md wrote Gate 4's "never automated" rule a long time ago, but just saying "don't
+auto-publish" in a document isn't reliable enough — what actually makes it hold is that
+`growth-copywriter/SKILL.md`'s `allowed-tools` includes no tool that can submit content
+anywhere (nothing that can open a PR, nothing that can send an HTTP POST, no browser
+automation). This way "no publishing" isn't a rule that has to be remembered and followed
+every time — it's something this skill **cannot do**, at the tool-permission level. Same idea
+as "no automated posting" in G2, just a heavier red line this time, worth calling out on its
+own.
 
-## 二、每种 `platform_type` 一套模板，不是一稿多投
+## Two: one template per `platform_type`, not one draft blasted everywhere
 
-Plan_MVP.md 风险表点名过"一套文案发所有平台"是常见翻车点。G2 产出的 `channels.json` 里
-每条渠道都带了 `platform_type`（`subreddit` / `awesome-list` / `forum` / Q&A 平台），G3
-直接按这个字段分流，四种类型四套语气/格式要求：
-- awesome-list：不是"文案"，是资源目录条目，要跟目标列表**现有条目格式**保持一致——这也是
-  这个技能里唯一保留 WebFetch 权限的原因，只用来看现有格式，不用来发布
-- subreddit：个人故事角度优先于产品推销角度，且如果 G2 阶段没能验证出该版的自我推广规则
-  （`unverifiable` 状态），草稿里必须带一句"这条规则没验证过，发之前自己看"的提醒
-- forum（如一亩三分地）：优先回复 G2 阶段已经找到的具体帖子，而不是开新贴
-- Q&A 平台（如知乎）：先完整回答问题本身，工具是顺带提一句，不是整个回答的主体
+Plan_MVP.md's risk table calls out "one draft for every platform" by name as a common failure.
+G2's `channels.json` tags every channel with a `platform_type` (`subreddit` / `awesome-list` /
+`forum` / Q&A platform), and G3 routes directly off that field, with four different tone/format
+requirements:
+- awesome-list: not "copy," a resource-directory entry — must match the target list's
+  **existing entry format** exactly; this is also the only reason this skill keeps WebFetch
+  access
+- subreddit: personal-story angle takes priority over a product pitch, and if G2 couldn't
+  verify that subreddit's self-promotion rules (`unverifiable` status), the draft must include
+  a line reminding "this rule wasn't verified, check yourself before posting"
+- forum (e.g. 1point3acres): prefer replying to a specific thread G2 already found, rather
+  than starting a new one
+- Q&A platform (e.g. Zhihu): fully answer the content itself first, the tool is a "by the
+  way" mention, not the whole reply
 
-## 三、跟 G1 一样的证据纪律，换了个应用场景
+## Three: same evidence discipline as G1, applied to a different stage
 
-G1 的"每个判断都要能倒推出证据"这条纪律，在 G3 变成"草稿里出现的每个功能/数据点都要能在
-`analysis.json` 里找到出处"。防的是同一类问题：文案阶段最容易犯的错不是语气不对，是为了
-听起来更厉害而编一个项目实际没有的功能——这条检查直接搬过来，不用重新发明。
+G1's "every judgment must be traceable to evidence" becomes, in G3, "every feature/data point
+in a draft must trace back to `analysis.json`." Guards against the same failure mode: the most
+common mistake at the copywriting stage isn't wrong tone, it's inventing a feature the project
+doesn't actually have to make it sound more impressive — this check is carried over directly,
+no need to reinvent it.
 
-## 四、Gate 4 的措辞是刻意设计的
+## Four: Gate 4's wording is deliberate
 
-SKILL.md 里明确写了"不要问'要不要我帮你发'——这个问题不该问，因为答案永远是不会"。这不是
-啰嗦，是防止一种具体的失败模式：如果每次都问"要不要我帮你发"，早晚有一次用户在疲惫/着急的
-状态下会说"行吧你发了"，而这个口子一旦开了，后面所有"绝不自动发布"的设计就形同虚设。更安全
-的做法是这个问题从一开始就不出现在对话里。
+SKILL.md explicitly says "don't ask 'want me to post this for you' — that question shouldn't
+exist, because the answer is always no." This isn't over-caution — it guards against a specific
+failure mode: if the question "want me to post this for you" gets asked every time, sooner or
+later the user will be tired/rushed enough to say "sure, go ahead," and once that door opens
+once, the entire "never auto-publish" design becomes meaningless. The safer approach is for
+that question to never appear in the conversation in the first place.
 
-## 五、实测：拿 CiteScan 跑通了（2026-08-18，9 个渠道全选）
+## Five: real test run — validated against CiteScan (2026-08-18, all 9 channels selected)
 
-写完当天就跑了——用户在 Gate 3 后来把选择从"只要 2 条"改成了"9 条全要"，正好是个好的
-压力测试：4 种 `platform_type`、4 个 awesome-list + 5 个 unverifiable 社区全覆盖。
+Ran it the same day it was written — the user later expanded their Gate 3 selection from "just
+2" to "all 9," which turned out to be a good stress test: all 4 `platform_type` values, all 4
+awesome-lists + all 5 unverifiable communities covered.
 
-**Step 2（WebFetch 现有格式）非常好用**：对 4 个 awesome-list 分别 fetch 了 raw README，
-拿到了每个列表实际的条目格式——结果四个列表格式**互不相同**（`helenahartmann` 是
-`[大写名字](url): 口语化描述`，`pliang279` 是只有标题链接没有描述，`poloclub` 是
-`* [标题](url)` 加缩进子项，`jedyang97` 干脆没有对应板块）。如果没有这一步，四份草稿大概率
-会写成同一个模板糊弄过去，读起来就像机器人硬塞的条目——这一步值回票价，以后每次跑都要做。
+**Step 2 (WebFetch the existing format) earned its keep**: fetched the raw README from each of
+the 4 awesome-lists individually and got each list's actual entry format — turns out the four
+lists' formats **were all different** (`helenahartmann` uses
+`[UPPERCASE-NAME](url): conversational description`, `pliang279` uses title-only links with no
+description, `poloclub` uses `* [title](url)` with an indented sub-item, and `jedyang97`
+simply has no matching section at all). Without this step, all four drafts would likely have
+been written off the same template, reading like obviously bot-inserted entries — this step
+paid for itself, keep doing it every run.
 
-**发现一个 SKILL.md 没预料到的情况**：`jedyang97/awesome-cs-phd-application-advice` 这个
-列表实际没有任何"选导师/查导师"相关的板块，跟另外三个不一样。SKILL.md 原来没写"如果找不到
-合适板块怎么办"——这次的处理方式是老实说清楚"这个列表其实没有合适的位置"，标成低优先度，
-仍然给出草稿但降低预期，而不是硬凑一个板块假装合适。这个处理方式值得写回 SKILL.md，但先
-观察一次实跑够不够典型，不急着改。
+**Found a situation SKILL.md hadn't anticipated**: `jedyang97/awesome-cs-phd-application-advice`
+genuinely has no section for "choosing/vetting an advisor," unlike the other three. The
+response was to say so plainly ("this list doesn't really have a matching spot"), mark it
+low-priority, and still produce a draft but with lowered expectations — rather than forcing a
+fit into a section that doesn't really match. Worth writing back into SKILL.md, but observing
+whether one sample run is representative enough first — not rushing to change it.
 
-**知乎那份草稿跟 SKILL.md 预设不完全一样**：SKILL.md 假设 Q&A 平台是"回答一个具体问题"，
-但这次搜到的知乎内容实际是专栏文章，不是可以直接回答的"问题"格式。处理方式是改成"在相关
-专栏下面写评论"，思路不变（顺着已有真实讨论，不是凭空发内容），但格式上做了调整，并且在
-草稿的备注里老实写清楚这个调整——不是每次都能刚好碰到"问题"格式，SKILL.md 的措辞可以放宽
-成"回复一个具体的、已有的讨论内容（问题或文章都算）"，比原来写的"回答一个具体问题"更准确。
+**The Zhihu draft didn't quite match SKILL.md's assumption**: SKILL.md assumed a Q&A platform
+means "answer a specific question," but what turned up in the Zhihu search was actually column
+articles, not something in an answerable "question" format. Handled by switching to "comment
+under the relevant column," same underlying principle (reply to something real and existing,
+don't post cold), just adjusted format — and the draft's own notes section states this
+adjustment honestly. Not every run will land on a "question"-shaped result, so SKILL.md's
+wording was loosened to "reply to a specific, existing piece of discussion (question or
+article both count)," which is more accurate than the original "answer a specific question."
 
-**Gate 4 的措辞确实挡住了"要不要帮你发"**：这次执行流程里全程没有出现"要不要我帮你提交
-PR/发这个帖子"这类问句，`gate_4.md` 直接写了状态表 + "我没有也不会用任何发布手段"，没有
-留出让对话滑向"那你帮我发了吧"的开口。目前这条设计看起来是有效的。
+**Gate 4's wording did successfully block "want me to post this for you"**: throughout this
+run, the question "want me to submit this PR / post this for you" never came up once —
+`gate_4.md` went straight to a status table + "I have no way to publish and won't use one,"
+leaving no opening for the conversation to drift toward "okay, just post it for me." This
+design appears to be working as intended.
 
-全部 9 份草稿 + `gate_4.md` 存档在 `runs/DaTanUmanitoba-CiteScan/20260817T231902Z/drafts/`。
+All 9 drafts + `gate_4.md` are archived in
+`runs/DaTanUmanitoba-CiteScan/20260817T231902Z/drafts/`.
 
-## 六、还没做的
+## Six: not yet done
 
-- 没验证过用户真的去发布之后，"回来告诉我发了哪条，更新 gate_4.md 状态"这条闭环——这次
-  只跑到草稿生成为止，发布确认的状态更新流程还没被真实触发过
-- SKILL.md 里"platform_type 不在表里怎么办"和"awesome-list 找不到合适板块怎么办"这两种
-  边界情况，目前只是在这次跑的过程中临场处理，还没有回写成正式规则——先观察是不是每次都会
-  碰到，碰到第二次再决定要不要固化进 SKILL.md，不急着为一次样本改文档
+- Never validated the loop of "the user actually publishes something, then comes back and
+  says which one, and gate_4.md gets its status updated" — this run only went as far as
+  producing drafts; the publish-confirmation status update flow hasn't been triggered for
+  real yet
+- The two edge cases in SKILL.md — "what if platform_type isn't in the table" and "what if an
+  awesome-list has no matching section" — were both handled ad hoc during this run and haven't
+  been written back as formal rules yet. Watching whether these come up again before deciding
+  whether to codify them into SKILL.md — not rushing to change the document off one sample

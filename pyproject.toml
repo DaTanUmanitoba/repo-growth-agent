@@ -1,7 +1,7 @@
 [project]
 name = "repo-growth-agent"
 version = "0.1.0"
-description = "输入一个 GitHub repo，输出可执行的增长方案：诊断打分、定位、改造清单、投递渠道、分平台文案"
+description = "Input a GitHub repo, get an actionable growth plan: diagnostic score, positioning, revise plan, distribution channels, per-platform copy"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

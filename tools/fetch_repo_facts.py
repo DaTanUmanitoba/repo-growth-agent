@@ -46,7 +46,7 @@ def parse_repo_ref(ref: str) -> tuple[str, str]:
     ref = ref.strip()
     m = _URL_RE.match(ref) or _SHORT_RE.match(ref)
     if not m:
-        raise FetchError(f"无法解析仓库地址: {ref!r}，期望 https://github.com/owner/repo 或 owner/repo")
+        raise FetchError(f"Could not parse repo reference: {ref!r}, expected https://github.com/owner/repo or owner/repo")
     return m.group("owner"), m.group("repo")
 
 
@@ -96,14 +96,14 @@ class GitHubClient:
         resp = self._client.get(path, **kwargs)
         if resp.status_code == 403 and "rate limit" in resp.text.lower():
             raise FetchError(
-                "GitHub API 限流了。设置 GITHUB_TOKEN 环境变量可以把额度从 60/小时 提到 5000/小时。"
+                "GitHub API rate-limited. Set the GITHUB_TOKEN env var to raise the limit from 60/hr to 5000/hr."
             )
         return resp
 
     def fetch_facts(self, owner: str, repo: str) -> RepoFacts:
         repo_resp = self._get(f"/repos/{owner}/{repo}")
         if repo_resp.status_code == 404:
-            raise FetchError(f"仓库不存在或不可见: {owner}/{repo}")
+            raise FetchError(f"Repo does not exist or is not visible: {owner}/{repo}")
         repo_resp.raise_for_status()
         r = repo_resp.json()
 
@@ -196,9 +196,9 @@ class GitHubClient:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="拉取 GitHub 仓库的确定性事实，输出 JSON")
-    parser.add_argument("repo", help="github.com/owner/repo 或 owner/repo")
-    parser.add_argument("--out", help="写入这个文件而不是打印到 stdout")
+    parser = argparse.ArgumentParser(description="Fetch deterministic facts about a GitHub repo, output JSON")
+    parser.add_argument("repo", help="github.com/owner/repo or owner/repo")
+    parser.add_argument("--out", help="Write to this file instead of stdout")
     args = parser.parse_args()
 
     for stream in (sys.stdout, sys.stderr):
@@ -210,14 +210,14 @@ def main() -> None:
         with GitHubClient(token=os.environ.get("GITHUB_TOKEN")) as gh:
             facts = gh.fetch_facts(owner, repo)
     except FetchError as e:
-        print(f"错误: {e}", file=sys.stderr)
+        print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
     output = json.dumps(asdict(facts), indent=2, ensure_ascii=False)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(output)
-        print(f"写入 {args.out}", file=sys.stderr)
+        print(f"Wrote {args.out}", file=sys.stderr)
     else:
         print(output)
 

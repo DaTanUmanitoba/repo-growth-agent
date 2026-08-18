@@ -1,10 +1,12 @@
 ---
-description: 跑 G2 策略官——给一个已经定位确认过的仓库找真实存在、fetch 验证过的投递渠道
+description: Run the G2 strategist — find real, fetch-verified distribution channels for a repo whose positioning is already confirmed
 ---
 
-对 `$ARGUMENTS`（一个 run 目录路径，或者一个 `owner/repo`——给 repo 名字就用 Glob 找它最新
-一次跑 G1 诊断的 run 目录）执行 `.claude/skills/channel-scout/SKILL.md` 里写的完整流程：
-Step 0 读定位 → Step 1 搜候选渠道 → Step 2 逐条 WebFetch 验证 → Gate 3（停下等用户勾选）。
+For `$ARGUMENTS` (a run directory path, or an `owner/repo` — given a repo name, use Glob to
+find its most recent G1 diagnostician run directory), execute the full workflow written in
+`.claude/skills/channel-scout/SKILL.md`: Step 0 read positioning → Step 1 search for candidate
+channels → Step 2 verify each one via WebFetch → Gate 3 (stop and wait for the user to pick).
 
-严格按 SKILL.md 里的纪律执行：搜到的候选不能不验证就进清单；验证失败的必须记进
-`rejected` 而不是悄悄丢掉；Gate 3 默认全不选，等用户明确告诉你选哪几条。
+Follow the discipline in SKILL.md strictly: candidates can't enter the list without being
+verified; failed verifications must be recorded in `rejected`, not quietly dropped; Gate 3
+defaults to nothing selected — wait for the user to explicitly say which ones they want.
