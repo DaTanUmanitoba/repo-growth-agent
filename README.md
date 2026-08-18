@@ -7,8 +7,6 @@ Input a GitHub repo, get an actionable growth plan: diagnostic score, positionin
 plan, distribution channels, per-platform copy. Publishing is always confirmed by a human —
 no automatic posting.
 
-See [Plan_MVP.md](Plan_MVP.md) for details.
-
 ## Quick start
 
 Depends on [uv](https://docs.astral.sh/uv/).
@@ -26,8 +24,7 @@ requests/hour.
 ## Current state: all four stages built
 
 G1 (analyze + score + revise plan + positioning), G2 (channel scouting), G3 (copywriting),
-and P2 (traffic tracking) are all built and validated against a real repo. See
-[Plan_MVP.md](Plan_MVP.md).
+and P2 (traffic tracking) are all built and validated against a real repo.
 
 **Runs inside Claude Code, not as a standalone Python program** — uses your own Claude
 account (Pro/Max subscription or an API key, either works), no separate `ANTHROPIC_API_KEY`
@@ -104,9 +101,3 @@ uv run pytest
 ## License
 
 [MIT](LICENSE)
-
-For the build process and the trade-offs between the two architecture versions, see
-[doc/g1-diagnostician-build-log.md](doc/g1-diagnostician-build-log.md),
-[doc/g2-channel-scout-build-log.md](doc/g2-channel-scout-build-log.md),
-[doc/g3-copywriter-build-log.md](doc/g3-copywriter-build-log.md), and
-[doc/p2-tracker-build-log.md](doc/p2-tracker-build-log.md).
