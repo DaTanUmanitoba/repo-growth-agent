@@ -84,14 +84,36 @@ Tested (no `GITHUB_TOKEN` needed, exercises deterministic code only):
   `reddit.com` URL. Test data and the fake run directory were deleted afterward — none of it
   is meant to be committed.
 
-**Not tested**: an actual call to the GitHub Traffic API. This session had no `GITHUB_TOKEN`
-configured at all, so the live-request path — and specifically whether the 403 permission
-error message reads correctly against a *real* insufficient-permission response, not just the
-logic I wrote to detect one — is unverified. Same situation G1 was in before its first real
-run: the deterministic and templating logic is solid, the live API integration is the
-remaining unknown.
+Later validated for real: the user generated a fine-grained GitHub token scoped to
+`Administration: Read-only` on CiteScan specifically (confirmed that's the correct fine-grained
+permission against GitHub's own permissions-reference page — an earlier guess in the error
+message had also listed `Contents: Read`, which turned out not to be required, and was
+corrected once verified), got past the environment-variable-persistence confusion (set in one
+terminal, ran the script in another — a session-scoping issue, not a script bug), and ran
+`fetch` successfully against the real repo.
 
-## Six: not yet done
+## Six: `report` silently went nowhere — a real gap found by a real user, not by testing
+
+First version of `report` only wrote a file when `--out` was explicitly passed; without it,
+the report printed to the terminal and was never saved anywhere. Synthetic testing never
+caught this because the test harness always inspected the returned string directly, never
+actually went looking for a file on disk afterward the way a real user would.
+
+The user ran `report`, read the output in the terminal, then asked where the file was —
+expecting it in `runs/`, because that's what every other part of this project trained them to
+expect (G1/G2/G3 all persist everything). The honest answer was "nowhere, it was only ever
+printed" — a real inconsistency, not a misunderstanding on their end.
+
+Fixed: `report` now always saves to `reports/<owner>-<repo>/<timestamp>.md` (same
+`owner-repo/timestamp` convention as `runs/`, gitignored, but a separate top-level tree since a
+report spans potentially many G1/G2/G3 runs rather than belonging to one) *and* still prints to
+stdout, unless `--out` is given, in which case it writes only there and skips the stdout dump —
+matching `fetch_repo_facts.py`'s existing `--out` convention. Re-tested against the user's real
+`metrics.db` afterward: real CiteScan traffic rendered correctly (13 views on launch day
+tapering off, `github.com` as the only real referrer so far, no `posted.json` events yet since
+nothing's been through Gate 4 for real) and the file landed where it should.
+
+## Seven: not yet done
 
 - No actual scheduling wired up (cron / Windows Task Scheduler / GitHub Actions). Deliberately
   out of scope for this pass — building the script and proving it works comes first, matching
@@ -99,10 +121,10 @@ remaining unknown.
   scheduling mechanism gets picked is a separate decision with its own trade-offs (a GitHub
   Actions workflow would need the push-access token stored as a repo secret, for instance —
   worth a deliberate choice, not a default)
-- Never run against CiteScan (or any real repo) end to end — next step once a suitably-scoped
-  token exists
+- The channel-correlation section is still unexercised against real data — no repo tracked so
+  far has a real `posted.json` entry yet, since nothing's gone through G3's Gate 4 for real
 - No weekly-digest framing yet (Plan_MVP.md's P2 description mentions a "weekly report" —
   right now `report` just takes a `--days` window and renders whatever's in that window; there
   is no separate "here's what changed since last week" comparison). Worth adding once there's
-  enough real accumulated history to make that comparison meaningful — premature against an
-  empty database
+  enough real accumulated history to make that comparison meaningful — premature against a
+  database with only two weeks of history so far

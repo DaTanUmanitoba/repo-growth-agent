@@ -21,6 +21,10 @@ periodically (daily is enough; GitHub's window is 14 days, so don't let more tha
 pass between fetches or you'll lose history) to keep it current. This script does not
 schedule itself; wiring up cron / Task Scheduler / GitHub Actions to call it periodically is a
 separate decision.
+
+`report` always saves a copy to `reports/<owner>-<repo>/<timestamp>.md` (gitignored, same
+per-run-directory naming convention as `runs/`) in addition to printing to stdout, unless
+`--out <path>` is given, in which case it writes there instead and skips the stdout dump.
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ import httpx
 API_ROOT = "https://api.github.com"
 DB_PATH = Path("metrics.db")
 RUNS_ROOT = Path("runs")
+REPORTS_ROOT = Path("reports")
 
 _URL_RE = re.compile(
     r"^(?:https?://)?(?:www\.)?github\.com/(?P<owner>[^/]+)/(?P<repo>[^/#?]+?)(?:\.git)?/?$"
@@ -348,10 +353,21 @@ def main() -> None:
         elif args.command == "report":
             report = generate_report(owner, repo, args.days)
             if args.out:
-                Path(args.out).write_text(report, encoding="utf-8")
-                print(f"Wrote {args.out}", file=sys.stderr)
+                out_path = Path(args.out)
+                out_path.write_text(report, encoding="utf-8")
+                print(f"Wrote {out_path}", file=sys.stderr)
             else:
+                # No --out given: still persist a copy, same "everything lands in a file"
+                # convention G1/G2/G3 use for runs/ -- printing to stdout only and never
+                # saving anything was a real gap, found by a user who went looking for the
+                # file afterward and it didn't exist anywhere.
+                auto_dir = REPORTS_ROOT / f"{owner}-{repo}"
+                auto_dir.mkdir(parents=True, exist_ok=True)
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                out_path = auto_dir / f"{stamp}.md"
+                out_path.write_text(report, encoding="utf-8")
                 print(report)
+                print(f"\nSaved to {out_path}", file=sys.stderr)
     except TrackerError as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)

@@ -235,10 +235,13 @@ first dogfooding target.
   awesome-lists + 5 unverifiable communities, `rejected` empty), the user selected all of
   them; G3 also validated end to end producing 9 real platform-matched drafts
 
-### P2 — Tracking loop (script, not an agent) ✅ built, not yet run against real traffic
+### P2 — Tracking loop (script, not an agent) ✅ built and validated against real traffic
 - **Tracker script built**, `tools/track_metrics.py` — `fetch` pulls `/traffic/views`,
   `/traffic/clones`, `/traffic/popular/referrers` and persists them to a local SQLite
-  `metrics.db` (gitignored); `report` renders a markdown summary
+  `metrics.db` (gitignored); `report` renders a markdown summary and **saves it** to
+  `reports/<owner>-<repo>/<timestamp>.md` (gitignored, same naming convention as `runs/`) —
+  originally only printed to stdout, fixed after the user went looking for the file and it
+  didn't exist anywhere
 - **Why persistence matters here specifically**: GitHub only retains 14 days of traffic
   history — this script has to be run at least every ~10 days or history is lost for good.
   Actually scheduling that (cron / Task Scheduler / GitHub Actions) is a separate decision from
@@ -253,12 +256,13 @@ first dogfooding target.
 - **Requires a different token than the rest of the project**: traffic stats are only visible
   to repo collaborators — `GITHUB_TOKEN` needs push access to the specific repo being tracked,
   not just public read access like `fetch_repo_facts.py`'s optional token
-- **Acceptance so far**: argument parsing, the empty-state path, and the report renderer were
-  all tested against synthetic data (a seeded spike + a fake `posted.json` correctly produced
-  a "+1150% vs baseline, referrer domain matched" correlation line). **The actual GitHub
-  Traffic API call has not been exercised for real** — this session had no `GITHUB_TOKEN`
-  configured, so that's the next thing to validate once one with push access to a real repo is
-  available
+- **Acceptance**: report renderer validated first against synthetic data (a seeded spike + a
+  fake `posted.json` correctly produced a "+1150% vs baseline, referrer domain matched"
+  correlation line), then the real thing — user generated a fine-grained GitHub token scoped
+  to `Administration: Read-only` on CiteScan, ran `fetch` for real, and `report` rendered
+  actual traffic (13 views on launch day tapering to near-zero, `github.com` as the only real
+  referrer so far) plus a real saved file. No posted-channel events yet since nothing's been
+  published through Gate 4 for real — that section will exercise once one is
 
 ### P3 — (optional) Web UI
 Only after the CLI has proven its value. Don't build a UI up front.
@@ -327,6 +331,10 @@ runs/<owner>-<repo>/<timestamp>/
 metrics.db                  P2 Tracker's SQLite store, repo root, gitignored — NOT per-run,
                               accumulates across all runs/repos since traffic history needs to
                               outlive any single run directory
+reports/<owner>-<repo>/<timestamp>.md
+                              P2 Tracker's saved report output, gitignored — same
+                              owner-repo/timestamp convention as runs/, but a separate tree
+                              since a report isn't tied to any single G1/G2/G3 run
 ```
 
 ---
