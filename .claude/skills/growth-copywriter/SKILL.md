@@ -66,6 +66,11 @@ allowed-tools: Read, Write, Glob, Bash(mkdir:*), Bash(date:*), WebFetch
 **平台类型**：<platform_type>
 **状态**：DRAFT — 没有发布，需要你自己复制/提交
 **参考的定位**：<positioning.json 里选定候选的 one_liner>
+**链接**：<channels.json 里的 url，原样抄过来——这是人真正要点开去操作的地方，不能只出现在
+channels.json 里，草稿文件本身必须是自包含的>
+**怎么提交**：<按 platform_type 给一句具体操作指引，不是空话；awesome-list 类型固定给这句：
+"打开上面的链接 → README.md → 点右上角铅笔图标编辑 → GitHub 会自动帮你 fork → 加完条目提交
+会提示 Create pull request，把下面的 PR 标题/描述贴进去">
 
 ---
 
