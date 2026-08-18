@@ -78,7 +78,7 @@ script**.
 | **G2** | Strategist (built, see [.claude/skills/channel-scout](.claude/skills/channel-scout/SKILL.md)) | Search for real channels (subreddit/forum/awesome-list/newsletter) and **attempt WebFetch verification on each one individually** — ones that open go into `channels`, ones that don't open but have solid search evidence go into `unverifiable` (honestly labeled, neither treated as verified nor discarded as a hallucination), ones with neither go into `rejected` | WebSearch + WebFetch | `channels.json` |
 | **G3** | Copywriter (built, see [.claude/skills/growth-copywriter](.claude/skills/growth-copywriter/SKILL.md)) | Write one draft per selected channel's `platform_type` (awesome-list entry/Reddit post/forum reply/Zhihu answer are each a different format), produces drafts only to `drafts/`, `allowed-tools` has no tool that can publish, physically | file write (WebFetch only for awesome-list types, to check existing formatting) | `drafts/*.md` + `gate_4.md` |
 | — | Orchestrator (not LLM) | Orchestration, state persistence, HITL gates, retry on failure — under the v2 architecture this role is carried by the user themselves + the Claude Code conversation flow, no separate code | Everything | The files in each run directory are the state |
-| — | Tracker script (P2, not LLM) | Periodically pull stars/traffic/referrers, template a weekly report | GitHub API, cron | `metrics.db` + weekly report |
+| — | Tracker script (P2, not LLM, built — `tools/track_metrics.py`) | Pull views/clones/referrers, persist locally (GitHub only retains 14 days), correlate against `posted.json` entries G3 writes at Gate 4. Needs a `GITHUB_TOKEN` with push access — a different requirement than the other tools' optional read-only token. Attribution is stated as correlation, never proof — GitHub's referrer data has no per-day breakdown | GitHub Traffic API, SQLite | `metrics.db` + markdown report |
 
 **The key discipline survives the merge**: internally, the diagnostician's step ② (scoring) is
 still "input-locked" — no web access, no re-reading the repo, only consuming step ①'s
@@ -235,11 +235,30 @@ first dogfooding target.
   awesome-lists + 5 unverifiable communities, `rejected` empty), the user selected all of
   them; G3 also validated end to end producing 9 real platform-matched drafts
 
-### P2 — Tracking loop (script, not an agent)
-- Tracker script: periodically pull `/traffic/views`, `/traffic/clones`,
-  `/traffic/popular/referrers`
-- Channel attribution: align publish timestamps against referrer spikes
-- Weekly report: which channels worked → feeds back into the next G2 round
+### P2 — Tracking loop (script, not an agent) ✅ built, not yet run against real traffic
+- **Tracker script built**, `tools/track_metrics.py` — `fetch` pulls `/traffic/views`,
+  `/traffic/clones`, `/traffic/popular/referrers` and persists them to a local SQLite
+  `metrics.db` (gitignored); `report` renders a markdown summary
+- **Why persistence matters here specifically**: GitHub only retains 14 days of traffic
+  history — this script has to be run at least every ~10 days or history is lost for good.
+  Actually scheduling that (cron / Task Scheduler / GitHub Actions) is a separate decision from
+  building the script, deliberately not made yet
+- **Channel attribution**: G3's Gate 4 now writes `posted.json` (structured, machine-readable)
+  alongside `gate_4.md` (human-readable) whenever a user reports posting something. `report`
+  cross-references posted dates against the stored view/clone history and the most recent
+  referrer snapshot. **Explicitly stated as correlation, not proof** — GitHub's referrer
+  endpoint has no per-day breakdown, only a rolling top-10 total, so there's no way to prove a
+  specific day's views came from a specific channel, only that views moved around the same
+  time a channel's domain showed up in a later snapshot
+- **Requires a different token than the rest of the project**: traffic stats are only visible
+  to repo collaborators — `GITHUB_TOKEN` needs push access to the specific repo being tracked,
+  not just public read access like `fetch_repo_facts.py`'s optional token
+- **Acceptance so far**: argument parsing, the empty-state path, and the report renderer were
+  all tested against synthetic data (a seeded spike + a fake `posted.json` correctly produced
+  a "+1150% vs baseline, referrer domain matched" correlation line). **The actual GitHub
+  Traffic API call has not been exercised for real** — this session had no `GITHUB_TOKEN`
+  configured, so that's the next thing to validate once one with push access to a real repo is
+  available
 
 ### P3 — (optional) Web UI
 Only after the CLI has proven its value. Don't build a UI up front.
@@ -301,7 +320,13 @@ runs/<owner>-<repo>/<timestamp>/
   ├── channels.json        G2
   ├── gate_3.md             🚦 archive; human picks channels in conversation
   ├── drafts/              G3
-  └── gate_4.md             🚦 archive; publish status log
+  ├── gate_4.md             🚦 archive; human-readable publish status log
+  └── posted.json           G3 writes this when told something was posted;
+                              machine-readable, P2's Tracker reads it for attribution
+
+metrics.db                  P2 Tracker's SQLite store, repo root, gitignored — NOT per-run,
+                              accumulates across all runs/repos since traffic history needs to
+                              outlive any single run directory
 ```
 
 ---

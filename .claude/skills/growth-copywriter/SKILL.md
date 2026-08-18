@@ -112,12 +112,27 @@ drafts are long — no need to paste the whole thing into the conversation), the
 
 > These are all drafts, sitting in `<run dir>/drafts/`. I won't publish them for you — review,
 > edit, and copy them to the platform yourself. If you want me to log "this one's posted"
-> afterward, tell me which one and when, and I'll update `gate_4.md` — useful later once the
-> Tracker exists for channel attribution.
+> afterward, tell me which one and when, and I'll record it for the Tracker (P2,
+> `tools/track_metrics.py`) to correlate against traffic.
 
 Don't ask "want me to post this for you" — that question shouldn't exist, because the answer
 is always no. And never write "posted" or similar status in any file unless the user has
 explicitly said "I posted it."
+
+**When the user does report a post** (e.g. "I posted #5 on the 19th"), do two things:
+
+1. Append an entry to `posted.json` in the same run directory (create the file with `[]` first
+   if it doesn't exist yet) — this is the structured record the Tracker actually reads:
+   ```json
+   {"channel": "r/gradadmissions", "url": "https://www.reddit.com/r/gradadmissions/",
+    "platform_type": "subreddit", "posted_at": "2026-08-19T14:00:00Z"}
+   ```
+   Pull `channel`/`url`/`platform_type` from the matching entry in `channels.json`. If the user
+   doesn't give a time, use the moment they told you, in UTC — an approximate timestamp is far
+   more useful to the Tracker than none at all.
+2. Update the status table in `gate_4.md` from `NOT POSTED` to `POSTED <date>` for that row —
+   this stays the human-readable view; `posted.json` is the machine-readable one the Tracker
+   parses. Keep both in sync, don't let one drift from the other.
 
 Write `gate_4.md`, listing every draft with a default status of `NOT POSTED`, leaving a spot
 for the user to update later.
