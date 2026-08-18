@@ -54,13 +54,34 @@ Read 刚才写的 `facts.json`。**这一步只准引用这个文件里的字段
   "dependency_friction": "low | medium | high",
   "topics_quality_note": "对 topics 数量/关键词质量的简短判断",
   "contribution_friendly_note": "CONTRIBUTING/good-first-issue/代码结构清晰度的简短判断",
+  "has_license": true,
+  "license_spdx": "MIT",
+  "has_ci": false,
+  "has_tests": true,
+  "has_changelog": false,
+  "commits_last_90d": 9,
+  "commit_activity_note": "90 天内 9 次提交，对应判断：偶尔维护 / 活跃 / 几乎停滞，简短说明",
+  "stars": 1,
+  "forks": 0,
+  "community_note": "对 star/fork 数量级的简短判断——是几乎没有关注度、起步阶段、还是已有一定的社区规模",
   "evidence": {
     "has_demo_visual": "README 里 screenshot.png 那段引用，或 facts.json 具体字段名"
   }
 }
 ```
 
-`evidence` 里每个字段名对应上面某条判断，value 是原文引用或 `facts.json` 里的字段名。
+`has_license`/`license_spdx`/`has_ci`/`has_tests`/`has_changelog`/`commits_last_90d`/`stars`/`forks`
+这几项是从 `facts.json` 直接搬过来的客观事实（不是判断），Step 2 打分"可信度"和"社区资产"这两个
+维度要用。**这几项漏了 Step 2 就完全没法评估那两个维度，只能按信息不足给低分**——2026-08-17
+第一次跑 CiteScan 时就踩过这个坑，schema 里补上了。
+
+`evidence` 里每个字段名对应上面某条判断，value 是原文引用或 `facts.json` 里的字段名。数字/布尔
+类的客观字段（`stars`、`has_license` 这类）不强制要求单独写 evidence，本身就是从 facts.json 原样
+抄过来的，出处等于字段名。
+
+**仍然覆盖不到的信息**（rubric 提到但 `facts.json` 压根没抓）：issue 响应速度、讨论区活跃度、
+外部提及数。这几项 Step 2 打分时如实按信息不足处理，不要因为想凑数据就去联网查——Step 1/2 都
+不允许联网，联网调研是 Step 3 的事。
 
 ## Step 2: 打分（只看 analysis.json）
 
@@ -80,13 +101,23 @@ Read 刚才写的 `facts.json`。**这一步只准引用这个文件里的字段
 
 分档：0–40 先别推广，推了也留不住人 ｜ 41–70 改完首屏再推 ｜ 71+ 重点砸渠道
 
-写 `score.json`：
+写 `score.json`。每个维度除了总分和 rationale，还要把 rubric 表格里那一行的每一条检查项
+拆成 `checklist`——rubric 写了几条检查项，`checklist` 就有几条，一一对应，不能少写：
 
 ```json
 {
   "dimensions": [
-    {"name": "首屏说服力", "weight": 25, "score": 18, "rationale": "...",
-     "evidence_refs": ["has_demo_visual", "one_liner_position"]}
+    {
+      "name": "首屏说服力", "weight": 25, "score": 18,
+      "checklist": [
+        {"item": "一句话定位是否在前 3 行", "status": "pass", "note": "description 字段本身就是"},
+        {"item": "有无 demo GIF 或截图", "status": "pass", "note": "README 有 screenshot.png"},
+        {"item": "有无 live demo 链接", "status": "pass", "note": "..."},
+        {"item": "badge 是否克制", "status": "unknown", "note": "analysis.json 没有对应字段"}
+      ],
+      "rationale": "...",
+      "evidence_refs": ["has_demo_visual", "one_liner_position"]
+    }
   ],
   "total": 62,
   "tier": "41-70",
@@ -94,15 +125,53 @@ Read 刚才写的 `facts.json`。**这一步只准引用这个文件里的字段
 }
 ```
 
-每个维度的 `evidence_refs` 必须引用 `analysis.json` 里的字段名，不能是新事实，不能为空。
+`status` 只能是 `pass` / `fail` / `partial` / `unknown`（`unknown` = analysis.json 没有对应
+数据，不是"默认及格"也不是"默认不及格"）。每个维度的 `evidence_refs` 必须引用 `analysis.json`
+里的字段名，不能是新事实，不能为空。
 
-## 🚦 Gate 1: 事实核对（先停下，等用户确认）
+## Step 2.5: 改造清单（针对低分/fail 项，给可执行的动作）
 
-在对话里直接把 `analysis.json` 和 `score.json` 的内容渲染成人看得懂的摘要（一句话定位、
-各维度得分+理由、总分/分档），**顺手也写一份 `gate_1.md`** 到 run 目录留档。渲染完之后问：
+**这一步只准针对 score.json 里 `checklist` 状态是 `fail` 或 `partial` 的具体条目提建议**，
+不许无中生有加动作，也不许对已经 `pass` 的条目瞎建议。**只做这个仓库自己能改的事**（README、
+topics、CONTRIBUTING、CHANGELOG、CI workflow 这类）——找渠道、写推广文案不是这一步的事，
+G2/G3 还没搭，遇到这类建议直接写进 backlog 并注明"需要 G2 渠道搜寻/G3 文案，暂缓"。
 
-> 分析和打分有没有说错的地方？确认没问题的话我接着做定位候选；要改的话直接告诉我改哪，
-> 我会更新 analysis.json / score.json 再往下走。
+写 `improvements.json`：
+
+```json
+{
+  "p0": [
+    {
+      "action": "给仓库加 GitHub topics",
+      "why": "可发现性维度里 topics 检查项是 fail，且这是权重最大的信号",
+      "target_dimension": "可发现性",
+      "effort": "low",
+      "how": "在仓库 Settings 页面加 topics，建议：citation-analysis, academic-integrity, ...",
+      "expected_impact": "可发现性从 fail 变 pass，这一维度的分应该能明显往上走"
+    }
+  ],
+  "backlog": [
+    {"action": "...", "why": "...", "note": "为什么先不做（成本高/影响小/依赖还没搭的能力）"}
+  ]
+}
+```
+
+`p0` **最多 5 条**，按"影响大、成本低"排序，超过 5 条的挪到 `backlog`。每条 `p0` 必须能在
+`why` 里指回 `score.json` 里某个具体 `checklist` 条目，不能凭感觉加。
+
+## 🚦 Gate 1: 事实核对 + 改造清单（先停下，等用户确认）
+
+在对话里把这些内容按顺序渲染出来，**顺手也写一份 `gate_1.md`** 到 run 目录留档：
+
+1. 一句话定位、总分/分档
+2. **每个维度的完整 checklist**（不是只给分数和一句话总评——rubric 里写了几条检查项，这里
+   就要一条条列出 pass/fail/partial/unknown，让人一眼看出这个维度具体是哪几条在扣分）
+3. `improvements.json` 的 P0 改造清单（每条带 why + how + 预期影响），backlog 单独列一小节
+
+渲染完之后问：
+
+> 分析、打分、改造清单有没有说错/漏掉的地方？确认没问题的话我接着做定位候选；要改的话
+> 直接告诉我改哪，我会更新对应的 json 文件再往下走。
 
 **在用户回应之前不要往下做 Step 3。** 这是真正的人工确认点，不是走个形式。如果用户指出
 某个判断错了，直接编辑对应的 json 文件（不用重新跑 Step 1/2 的 LLM 判断，除非用户要求

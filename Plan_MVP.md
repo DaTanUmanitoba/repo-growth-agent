@@ -56,13 +56,18 @@
 
 | ID | 名称 | 内部步骤 | 工具 | 输出 |
 |---|---|---|---|---|
-| **G1** | 诊断官 Diagnostician | ① 拉取仓库事实（README/代码结构/依赖/demo/活跃度）→ ② 按固定 rubric 打分，**只准引用①的字段，不重新读repo** → ③ 生成 3 个定位候选 | GitHub API, file read, web search（仅③用） | `analysis.json` + `score.json` + `positioning.md` |
-| **G2** | 策略官 Strategist | ① 针对①/②的低分项生成改造清单（README重写稿/topics/demo建议）→ ② 搜真实渠道并逐条 fetch 校验 | file write, web search + fetch | `improvements/` + `channels.json` |
-| **G3** | 文案官 Copywriter | 按每个已选渠道的调性各写一稿 | 无 | `drafts/` |
-| — | Orchestrator（非 LLM） | 编排、状态持久化、HITL 门控、失败重试 | 全部 | `run_state.json` |
+| **G1** | 诊断官 Diagnostician | ① 拉取仓库事实（README/代码结构/依赖/demo/活跃度）→ ② 按固定 rubric 打分（含逐项 checklist），**只准引用①的字段，不重新读repo** → ②.5 针对 fail/partial 项生成改造清单（P0 ≤5 条 + backlog）→ ③ 生成 3 个定位候选 | GitHub API, file read, web search（仅③用） | `analysis.json` + `score.json` + `improvements.json` + `positioning.json` |
+| **G2** | 策略官 Strategist（已搭，见 [.claude/skills/channel-scout](.claude/skills/channel-scout/SKILL.md)） | 搜真实渠道（subreddit/论坛/awesome-list/newsletter）并**逐条 WebFetch 验证**，验证失败的记入 `rejected` 而不是丢弃 | WebSearch + WebFetch | `channels.json` |
+| **G3** | 文案官 Copywriter（还没搭） | 按每个已选渠道的调性各写一稿 | 无 | `drafts/` |
+| — | Orchestrator（非 LLM） | 编排、状态持久化、HITL 门控、失败重试——在 v2 架构下这个角色由用户自己 + Claude Code 的对话流程承担，没有单独的代码 | 全部 | 各 run 目录下的文件本身就是状态 |
 | — | Tracker 脚本（P2，非 LLM） | 定期拉 star/traffic/referrer，套模板出周报 | GitHub API, cron | `metrics.db` + 周报 |
 
 **关键纪律没丢**：诊断官内部第②步（打分）依然是"锁死输入"的 —— 不联网、不重新读 repo，只吃第①步的结构化输出，保证打分可复现、跨项目可比。合并的是 Agent 身份，不是这条规则。
+
+**G2 范围调整**：原计划 G2 = 提升计划 + 渠道搜寻，实际搭的时候把"提升计划"挪进了 G1 的
+Step 2.5——原因是改造清单本来就是"针对打分里的 fail/partial 项给建议"，跟打分同一个数据源，
+放在 G1 里一次性给出更省一轮 run，也不用在 G1/G2 之间传递"哪些是低分项"这种信息。G2 现在
+专心做渠道搜寻这一件事。
 
 ---
 
@@ -87,12 +92,12 @@ G1 诊断官 · 步骤①②（分析+打分）
         │ 定位错了，后面所有文案都是废的           │
         └─────┬─────────────────────────────────┘
               ▼
-        G2 策略官（提升计划 + 渠道搜寻）
+         G2 策略官（渠道搜寻）
               │
         ┌─────▼─────────────────────────────────┐
-        │ 🚦 Gate 3：范围裁剪                    │
-        │ 改造项勾选（默认只勾 P0）               │
-        │ 渠道清单勾选（默认全不勾，人主动选）      │
+        │ 🚦 Gate 3：渠道范围裁剪                 │
+        │ 渠道清单勾选，默认全不勾，人主动选       │
+        │ （跟 Gate 1/2 不同：这道门默认不接受）   │
         └─────┬─────────────────────────────────┘
               ▼
            G3 文案官
@@ -147,18 +152,22 @@ G1 诊断官 · 步骤①②（分析+打分）
 
 ## 5. 分期交付
 
-### P0 — MVP（先做这个）
+### P0 — MVP ✅ 已完成
 `repo url → 一份 markdown 报告`
 
-- 只跑 **G1 诊断官**（三个内部步骤串行）
-- Gate 1、Gate 2 用文件确认
-- 输出：诊断报告 + 打分 + 定位候选 + （可选）README 重写稿一并带出
-- **验收**：拿 CiteScan 跑一遍，报告里的建议我自己看了愿意照做
+- **G1 诊断官** 跑通（分析 → 打分+checklist → 改造清单 → 定位候选，四个内部步骤串行）
+- Gate 1、Gate 2 在对话里确认，`gate_N.md` 留档
+- 输出：诊断报告 + 逐维度 checklist + 打分 + P0 改造清单（≤5条）+ backlog + 定位候选
+- **验收**：拿 CiteScan 实跑了两轮——第一轮打了 51 分，照着改造清单把仓库改完之后重跑，
+  涨到 74 分，改造清单里 5 条 P0 建议全部命中对应的 checklist 项。验收通过。
 
-### P1 — 策略与文案
-- 接入 **G2 策略官**（提升计划 + 渠道搜寻，**渠道必须逐条 fetch 校验**，防幻觉）
-- 接入 **G3 文案官**，每渠道一稿 + 该渠道的规则提示（如 HN 不能标题党、Reddit 各版自我推广规则）
-- Gate 3、Gate 4
+### P1 — 渠道与文案（进行中）
+- **G2 策略官（渠道搜寻）已搭**，见 [.claude/skills/channel-scout](.claude/skills/channel-scout/SKILL.md)——
+  提升计划那半原计划的范围挪进了 G1（见上面"G2 范围调整"），G2 现在只做渠道搜寻，
+  **每条渠道必须逐条 WebFetch 校验**，验证失败记入 `rejected` 而不是丢弃，防幻觉
+- Gate 3：渠道范围裁剪，默认全不选，人主动挑
+- **还没做**：G3 文案官（每渠道一稿 + 该渠道规则提示，如 HN 不能标题党、Reddit 各版自我
+  推广规则）、Gate 4（发布确认）
 
 ### P2 — 追踪闭环（脚本，非 Agent）
 - Tracker 脚本：定时拉 `/traffic/views`、`/traffic/clones`、`/traffic/popular/referrers`

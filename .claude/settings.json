@@ -2,6 +2,7 @@
   "permissions": {
     "allow": [
       "Skill(repo-diagnostician)",
+      "Skill(channel-scout)",
       "Bash(python tools/fetch_repo_facts.py:*)",
       "Bash(mkdir:*)",
       "Bash(date:*)"
