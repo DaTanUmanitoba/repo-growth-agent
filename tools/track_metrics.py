@@ -66,8 +66,9 @@ def get_token() -> str:
             "specific repo -- a plain public-read token (like the optional one "
             "fetch_repo_facts.py uses) is not enough. Generate one at "
             "https://github.com/settings/tokens with the 'repo' scope (classic), or "
-            "'Contents: Read' + 'Administration: Read' (fine-grained), then "
-            "export GITHUB_TOKEN=..."
+            "'Administration: Read-only' scoped to this repo (fine-grained -- confirmed "
+            "against GitHub's own permissions reference, 'Contents' is not required for "
+            "these endpoints), then export GITHUB_TOKEN=..."
         )
     return token
 
