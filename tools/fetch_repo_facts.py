@@ -35,7 +35,7 @@ COMMITS_PAGE_CAP = 100
 _URL_RE = re.compile(
     r"^(?:https?://)?(?:www\.)?github\.com/(?P<owner>[^/]+)/(?P<repo>[^/#?]+?)(?:\.git)?/?$"
 )
-_SHORT_RE = re.compile(r"^(?P<owner>[^/\s]+)/(?P<repo>[^/\s]+)$")
+_SHORT_RE = re.compile(r"^(?P<owner>[^/\s]+)/(?P<repo>[^/\s]+?)/?$")
 
 
 class FetchError(RuntimeError):
