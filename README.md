@@ -1,5 +1,7 @@
 # repo-growth-agent
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Input a GitHub repo, get an actionable growth plan: diagnostic score, positioning, revise
 plan, distribution channels, per-platform copy. Publishing is always confirmed by a human —
 no automatic posting.
